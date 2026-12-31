@@ -70,7 +70,7 @@ async function brancher() {
   const db = c?.use ? await c.use('db').catch(() => null) : null;
   const user = db ? await c.use('user').catch(() => null) : null;
   const id = user ? await user.id().catch(() => null) : null;
-  if (!db || !id) { base.mode = 'local'; Object.assign(D, { seances: {}, jours: {}, reglages: {} }, lire(CLELOC)); base.pret = true; rendre(); return; }
+  if (!db || !id) { base.mode = 'local'; Object.assign(D, { seances: {}, jours: {}, reglages: {} }, lire(CLELOC)); base.pret = true; auDemarrage(); rendre(); return; }
   base.db = db; base.racine = `data/users/${id}/lists/`; base.mode = 'ligne';
   const vus = {};
   const lent = setTimeout(() => { base.lent = true; rendre(true); }, 10000);
@@ -82,11 +82,19 @@ async function brancher() {
       const neuf = {}; snap.docs.forEach(d => { neuf[d.id] = copie(d.data()); });
       D[coll] = neuf; appliquerAttente();
       if (!snap.metadata.fromCache) vus[coll] = 1;
-      if (Object.keys(vus).length === 3 && !base.pret) { base.pret = true; base.lent = false; clearTimeout(lent); }
+      if (Object.keys(vus).length === 3 && !base.pret) { base.pret = true; base.lent = false; clearTimeout(lent); auDemarrage(); }
       rendre(true);
     }, () => { clearTimeout(lent); base.lent = true; rendre(true); });
   }
   vider();
+}
+let lance = false;
+function auDemarrage() { // une fois, quand toutes les données sont là
+  if (lance || !base.pret) return; lance = true;
+  if (cible() && !menus().jours[auj()]) genererMenus();
+  let report = ''; try { report = localStorage.getItem('muscu-pesee'); } catch { /* pas de stockage */ }
+  const der = Object.values(D.jours).filter(j => j.poids).map(j => j.date).sort().at(-1);
+  if ((!der || ecart(der, auj()) >= 14) && report !== auj() && !active() && !S.feuille) setTimeout(() => { if (S.feuille || editeur() || active()) return; try { localStorage.setItem('muscu-pesee', auj()); } catch { /* pas de stockage */ } ouvrir('pesee'); }, 600); // une seule fois par jour
 }
 const pretOuDire = () => base.pret || (toast('Tes données arrivent encore, réessaie dans un instant.'), false);
 
@@ -127,11 +135,11 @@ function indiceForce() { // évolution moyenne de la force sur tous les exercice
   return pts;
 }
 const VISEE = { masse: [.25, .5], recompo: [-.25, .1], seche: [-1, -.4] };
-function tendance() { // pente du poids sur 28 jours, en % par semaine
-  const l = Object.values(D.jours).filter(j => j.poids && ecart(j.date, auj()) <= 28 && ecart(j.date, auj()) >= 0).map(j => ({ x: ecart(j.date, auj()) * -1, y: j.poids })).sort((a, b) => a.x - b.x);
+function tendance() { // pente du poids sur 60 jours, en % par semaine
+  const l = Object.values(D.jours).filter(j => j.poids && ecart(j.date, auj()) <= 60 && ecart(j.date, auj()) >= 0 && (!P().ajustDate || ecart(P().ajustDate, j.date) >= 0)).map(j => ({ x: ecart(j.date, auj()) * -1, y: j.poids })).sort((a, b) => a.x - b.x);
   if (l.length < 3 || l.at(-1).x - l[0].x < 14) return null;
   const mx = somme(l, p => p.x) / l.length, my = somme(l, p => p.y) / l.length, pc = somme(l, p => (p.x - mx) * (p.y - my)) / somme(l, p => (p.x - mx) ** 2) * 7 / my * 100, [a, b] = VISEE[P().objectif] || VISEE.masse;
-  return { pc, a, b, sens: pc < a - .03 ? 1 : pc > b + .03 ? -1 : 0, frais: P().ajustDate && ecart(P().ajustDate, auj()) < 14 };
+  return { pc, a, b, sens: pc < a - .03 ? 1 : pc > b + .03 ? -1 : 0, frais: P().ajustDate && ecart(P().ajustDate, auj()) < 26 };
 }
 const mieux = (id, series) => series.reduce((m, s) => !m || force(id, s) > force(id, m) ? s : m, null);
 const txt = (id, s) => corps(id) ? `${s.kg ? '+' + nf(s.kg, 2) + ' kg × ' : ''}${s.r}${s.kg ? '' : ' rép.'}` : `${nf(s.kg, 2)} kg × ${s.r}`;
@@ -301,22 +309,12 @@ const graphes = r => { ro.disconnect(); document.querySelectorAll('svg[data-g]')
 /* ================= Accueil ================= */
 const barre = (n, v, c, u) => `<div class="barre"><div class="row sb"><span>${n}</span><span><b class="n">${nf(v, 0)}</b> <span class="d">sur ${nf(c, 0)} ${u}</span></span></div><div class="rail"><i style="width:${Math.min(100, v / c * 100)}%"></i></div></div>`;
 function accueil() {
-  const n = prochaine(), a = active(), t = a ? a.type : n.type, l = lundi(auj()), sem = semaine(l), fait = sem.filter(x => x.fait).length, aff = sem.filter(x => !x.passe || finies()[0]?.date < x.d);
-  const d = finies().at(-1), c = cible(), j = jour(auj()), tj = total(j.repas), p = P(), mj = menus().jours[auj()];
-  const heure = new Date().getHours(), cr = heure < 10 ? 'petit' : heure < 14 ? 'dej' : heure < 18 ? 'col' : 'diner', prochainPlat = mj?.[cr] || (auTravail(auj(), cr) ? { w: 1 } : null);
-  const total3 = aff.length;
-  return `<div class="hero s${t}"><div class="w"><div class="haut"><span id="etat" class="s"></span><button class="rond" data-a="feuille:reglages" aria-label="Réglages"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg></button></div>
-<div class="pile" style="gap:6px"><h1>${SEANCES[t].nom}</h1><p>${a ? `Commencée à ${esc(a.heure)}` : n.d ? `${quand(n.d)} à ${hh(n.h)}, ${CLUBS[p.club]}` : 'Aucun jour prévu pour l’instant.'}</p></div>
+  const n = prochaine(), a = active(), t = a ? a.type : n.type, sem = semaine(lundi(auj())), aff = sem.filter(x => !x.passe || finies()[0]?.date < x.d), d = auj(), j = jour(d), h = new Date().getHours();
+  const crs = Object.keys(CRENEAUX), cr = crs.slice(h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3).find(k => !j.repas.some(x => x.cr === k)), m = cr && (auTravail(d, cr) ? { w: 1 } : menus().jours[d]?.[cr]);
+  return `<div class="hero s${t}"><div class="w"><div class="pile" style="gap:6px"><span id="etat" class="s"></span><h1>${SEANCES[t].nom}</h1><p>${a ? `Commencée à ${esc(a.heure)}` : n.d ? `${quand(n.d)} à ${hh(n.h)}` : 'Aucun jour prévu pour l’instant.'}</p></div>
 ${aff.length ? `<div class="disques${aff.length === 1 ? ' seul' : ''}">${aff.map(x => `<button data-a="${x.fait ? 'feuille:detail:' + x.fait.id : 'tab:salle'}">${disque(x)}</button>`).join('')}</div>` : ''}
-<button class="p xl" data-a="${a ? 'tab:seance' : 'demarrer:' + t}">${a ? 'Reprendre la séance' : 'Commencer la séance'}</button>
-<p class="s">${total3 ? `${pl(fait, 'séance')} sur ${total3} cette semaine. Un disque prend sa couleur quand la séance est faite.` : 'Choisis tes jours dans Planning.'}</p></div></div>
-<div class="deux"><div>
-${!c?.complet ? `<section class="w"><div class="bloc pile"><h2>Deux réponses pour régler tes repas</h2><p class="d">Il me manque ton âge et ton sexe, pour le calcul. En attendant, l’objectif de calories est approximatif.</p><button class="p" data-a="feuille:reglages">Compléter</button></div></section>` : ''}
-<section class="w"><div class="row sb"><h2>Manger aujourd’hui</h2><button class="g" data-a="tab:repas">Ouvrir</button></div>
-${c ? barre('Calories', tj.k, c.k, 'kcal') + barre('Protéines', tj.p, c.p, 'g') : '<p class="d">Entre ton poids dans les réglages pour avoir un objectif.</p>'}
-${prochainPlat?.w ? `<button data-a="feuille:travail:${auj()}:${cr}">Noter mon ${CRENEAUX[cr].toLowerCase()} au travail</button>` : prochainPlat ? `<button class="li" data-a="feuille:recette:${prochainPlat.r}:${prochainPlat.f}:${cr}:${auj()}"><span class="f1"><span class="d s">${CRENEAUX[cr]}</span><br><b>${RECETTES[prochainPlat.r].nom}</b></span><span class="n">${nf(valPlat(prochainPlat.r, prochainPlat.f).p, 0)} g prot.</span></button>` : `<button data-a="menus">Préparer mes menus de la semaine</button>`}</section></div>
-<div><section class="w"><h2>Récupération</h2><div class="pile" style="gap:6px"><span>Sommeil de cette nuit</span><div class="seg" role="group" aria-label="Heures de sommeil">${[5, 6, 7, 8, 9].map(h => `<button data-a="sommeil:${h}" aria-pressed="${j.sommeil === h}">${h} h</button>`).join('')}</div>${j.sommeil && j.sommeil < 7 ? '<p class="s d">Nuit courte : garde les charges prévues, mais arrête-toi 2 répétitions avant l’échec.</p>' : ''}</div>${p.creatine ? `<label class="c"><input type="checkbox" id="crea" data-c="crea"${j.crea ? ' checked' : ''}>Créatine prise, 3 g</label>` : ''}</section><section class="w"><h2>Dernière séance</h2>${d ? resume(d) : `<p class="d">Rien encore. Après ta première séance, tu verras ici tes charges et ce qui a progressé.</p>`}</section>
-<section class="w"><h2>Mon poids</h2><div class="row nw"><input id="poidsjour" inputmode="decimal" placeholder="${j.poids ? '' : poidsActuel() ? nf(poidsActuel()) : 'kg'}" value="${j.poids ? nf(j.poids) : ''}" aria-label="Poids du jour en kilos"><button data-a="poids">Noter</button></div><p class="s d">Deux ou trois fois par semaine, le matin, suffisent pour voir la tendance.</p></section><section class="w"><button data-a="feuille:methode">Pourquoi ce programme ? Les études</button></section></div></div>`;
+<button class="p xl" data-a="${a ? 'tab:seance' : 'demarrer:' + t}">${a ? 'Reprendre la séance' : 'Commencer la séance'}</button></div></div>
+<section class="w"><h2>${cr ? CRENEAUX[cr] : 'Repas'}</h2>${!cr ? '<p class="d">Tout est noté pour aujourd’hui.</p>' : m?.w ? `<button class="xl" data-a="feuille:travail:${d}:${cr}">Noter mon repas au travail</button>` : m ? `<button class="li" data-a="feuille:recette:${m.r}:${m.f}:${cr}:${d}"><b class="f1">${RECETTES[m.r].nom}</b><span class="d s">${RECETTES[m.r].min} min</span></button>` : `<button data-a="feuille:aliment:${d}:${cr}">Noter ce que je mange</button>`}</section>`;
 }
 function progresExo(id, s) { // comparaison avec la fois d'avant
   const h = histo(id), i = h.findIndex(x => x.s.id === s.id), a = h[i], b = h[i - 1]; if (!a || !b) return null;
@@ -400,7 +398,7 @@ function progres() {
   const sems = [...Array(8)].map((_, i) => plus(l, -7 * (7 - i))), nb = sems.map(x => f.filter(s => lundi(s.date) === x).length);
   const recs = dispo.map(e => { const hh2 = histo(e); let best = null; hh2.forEach(z => { const m = mieux(e, z.series); if (!best || force(e, m) > force(e, best.m)) best = { m, date: z.date }; }); return { e, ...best }; });
   return `<div class="w titre"><h1>${ind.length > 1 && Math.abs(gain) >= .5 ? `${gain > 0 ? '+' : ''}${nf(gain, 0)} % de force depuis le ${dcourt(ind[0].x)}` : 'Tes progrès'}</h1></div>
-<section class="w"><p class="d">Moyenne de tous tes exercices, en comparant chacun avec sa fois d’avant. 100 = ta première séance.</p>${courbe(ind.map(p => ({ ...p, t: `${nf(p.y, 0)}, soit ${p.y >= 100 ? '+' : ''}${nf(p.y - 100, 0)} %` })), '', 0)}</section>${bilan()}
+<section class="w"><p class="d">Moyenne de tous tes exercices, en comparant chacun avec sa fois d’avant. 100 = ta première séance.</p>${courbe(ind.map(p => ({ ...p, t: `${nf(p.y, 0)}, soit ${p.y >= 100 ? '+' : ''}${nf(p.y - 100, 0)} %` })), '', 0)}</section>${bilan()}${recuperation()}
 <section class="w"><h2>Par exercice</h2>${pts.length > 1 ? `<p><b class="n">${dif > 0 ? '+' : ''}${nf(dif)} ${u}</b> depuis le ${dcourt(pts[0].x)}</p>` : ''}<label>Exercice<select id="progexo" data-c="progexo">${MUSCLES.map(m => { const o = dispo.filter(e => exo(e).muscle === m); return o.length ? `<optgroup label="${m}">${o.map(e => `<option value="${esc(e)}"${e === id ? ' selected' : ''}>${esc(exo(e).nom)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
 ${Object.keys(M).length > 1 ? `<div class="seg" role="group" aria-label="Mesure">${Object.entries(M).map(([k, m]) => `<button data-a="mesure:${k}" aria-pressed="${k === mk}">${m[0]}</button>`).join('')}</div>` : ''}
 ${pts.length ? courbe(pts, u) : ''}${mk === 'e1rm' ? '<p class="s d">Le poids que tu pourrais soulever une seule fois, estimé avec la formule d’Epley. Au-delà de 12 répétitions, c’est peu précis.</p>' : ''}
@@ -408,26 +406,27 @@ ${pts.length ? courbe(pts, u) : ''}${mk === 'e1rm' ? '<p class="s d">Le poids qu
 <div class="deux"><section class="w"><h2>Séries par muscle cette semaine</h2>${mm.map(m => `<div class="muscle"><span>${m}<br><small class="d">avant : ${nf(avant[m])}</small></span><div class="rail zone" style="--a:${ZONE[0] / mx * 100}%;--b:${ZONE[1] / mx * 100}%"><i style="width:${parM[m] / mx * 100}%"></i></div><b class="n">${nf(parM[m])}</b></div>`).join('')}<p class="s d">Entre les deux traits : 11 à 18 séries, la zone à viser une fois la reprise finie. « Avant » est la semaine dernière. Une série compte pour une demie quand le muscle aide seulement.</p></section>
 <section class="w"><h2>Séances par semaine</h2><div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;align-items:end;height:130px" role="img" aria-label="${nb.map((n, i) => `semaine du ${dcourt(sems[i])} : ${n}`).join(', ')}">${nb.map((n, i) => `<div style="display:grid;justify-items:center;gap:4px"><b class="n s">${n || ''}</b><div style="width:24px;height:${n * 20}px;background:var(--serie);border-radius:4px 4px 0 0"></div><span class="s d" style="font-size:13px;white-space:nowrap;min-height:19px">${i % 2 ? '' : fmt(sems[i], { day: 'numeric', month: 'numeric' })}</span></div>`).join('')}</div></section></div>
 <div class="deux"><section class="w"><h2>Records</h2><div>${recs.map(r => `<div class="li"><span class="f1">${esc(exo(r.e).nom)}<br><span class="s d">${dcourt(r.date)}</span></span><span class="n">${txt(r.e, r.m)}</span></div>`).join('')}</div></section><div>${courbePoids()}${mensurations()}</div></div>
-<section class="w"><h2>Toutes les séances</h2><div>${[...f].reverse().slice(0, S.tout ? 999 : 10).map(s => `<button class="li" data-a="feuille:detail:${s.id}"><span class="f1"><b>${SEANCES[s.type].nom}</b><br><span class="s d">${maj(dlong(s.date))}</span></span><span class="n">${nf(volume(s), 0)} kg</span></button>`).join('')}</div>${f.length > 10 && !S.tout ? '<button data-a="tout">Voir les plus anciennes</button>' : ''}</section>`;
+<section class="w"><button data-a="feuille:methode">Pourquoi ce programme ? Les études</button></section><section class="w"><h2>Toutes les séances</h2><div>${[...f].reverse().slice(0, S.tout ? 999 : 10).map(s => `<button class="li" data-a="feuille:detail:${s.id}"><span class="f1"><b>${SEANCES[s.type].nom}</b><br><span class="s d">${maj(dlong(s.date))}</span></span><span class="n">${nf(volume(s), 0)} kg</span></button>`).join('')}</div>${f.length > 10 && !S.tout ? '<button data-a="tout">Voir les plus anciennes</button>' : ''}</section>`;
 }
 const MESURES = { bras: 'Bras contracté', torse: 'Poitrine', epaules: 'Épaules', taille: 'Taille', cuisse: 'Cuisse' };
 function mensurations() {
   const k = MESURES[S.mens] ? S.mens : 'bras', l = Object.values(D.jours).filter(j => j.mesures?.[k]).sort((a, b) => a.date < b.date ? -1 : 1);
   return `<section class="w"><h2>Mes mesures</h2><div class="seg" role="group" aria-label="Mesure">${Object.entries(MESURES).map(([q, n]) => `<button data-a="mens:${q}" aria-pressed="${q === k}">${n}</button>`).join('')}</div>${l.length ? courbe(l.map(j => ({ x: j.date, y: j.mesures[k] })), 'cm') : '<p class="d">Le mètre ruban montre le muscle mieux que la balance. Mesure une fois par mois, au même endroit.</p>'}<button data-a="feuille:mesures">Noter mes mesures</button></section>`;
 }
+function recuperation() { const p = P(), j = jour(auj()); return `<section class="w"><h2>Récupération</h2><div class="pile" style="gap:6px"><span>Sommeil de cette nuit</span><div class="seg" role="group" aria-label="Heures de sommeil">${[5, 6, 7, 8, 9].map(h => `<button data-a="sommeil:${h}" aria-pressed="${j.sommeil === h}">${h} h</button>`).join('')}</div>${j.sommeil && j.sommeil < 7 ? '<p class="s d">Nuit courte : garde les charges prévues, mais arrête-toi 2 répétitions avant l’échec.</p>' : ''}</div>${p.creatine ? `<label class="c"><input type="checkbox" id="crea" data-c="crea"${j.crea ? ' checked' : ''}>Créatine prise, 3 g</label>` : ''}</section>`; }
 function bilan() {
   const t = tendance(), c = cible(), l = [], sem = [...Array(7)].map((_, i) => D.jours[plus(auj(), -i)]).filter(j => j?.repas?.length), ok = c ? sem.filter(j => total(j.repas).p >= c.p * .9).length : 0;
   const nuits = [...Array(7)].map((_, i) => D.jours[plus(auj(), -i)]?.sommeil).filter(Boolean), m = finies().filter(s => ecart(s.date, auj()) < 28).length;
   l.push(['Séances sur 4 semaines', `${m} sur 12`, m >= 10 ? 'Régulier. C’est ce qui compte le plus.' : 'Vise trois par semaine.']);
-  if (t) l.push(['Poids', `${t.pc > 0 ? '+' : ''}${nf(t.pc, 2)} % / sem.`, t.sens === 0 ? 'Dans la bonne zone. Ne change rien.' : t.frais ? 'Tes calories viennent de changer. Attends deux semaines.' : `Zone visée : ${nf(t.a, 2)} à ${nf(t.b, 2)} %. ${t.sens > 0 ? 'Mange un peu plus.' : 'Mange un peu moins.'}`, t.sens && !t.frais ? `<button data-a="ajuster:${t.sens * 100}">${t.sens > 0 ? 'Ajouter' : 'Enlever'} 100 kcal</button>` : '']);
-  else l.push(['Poids', 'À suivre', 'Il faut trois pesées sur deux semaines pour juger.']);
+  if (t) l.push(['Poids', `${t.pc > 0 ? '+' : ''}${nf(t.pc, 2)} % / sem.`, t.sens === 0 ? 'Dans la bonne zone. Ne change rien.' : t.frais ? 'Tes calories viennent de changer. Attends quelques semaines.' : `Zone visée : ${nf(t.a, 2)} à ${nf(t.b, 2)} %. Tes calories se règlent toutes seules à chaque pesée.`]);
+  else l.push(['Poids', 'À suivre', 'Il faut trois pesées pour juger. Je te les demande toutes les deux semaines.']);
   l.push(['Protéines', sem.length ? `${ok} jour${ok > 1 ? 's' : ''} sur ${sem.length}` : 'À suivre', sem.length ? `Jours notés cette semaine avec au moins ${c ? nf(c.p * .9, 0) : ''} g.` : 'Note tes repas pour le voir.']);
   if (nuits.length) { const s = somme(nuits, x => x) / nuits.length; l.push(['Sommeil', `${nf(s)} h`, s >= 7 ? 'Assez pour bien récupérer.' : 'Vise au moins 7 heures.']); }
   return `<section class="w"><h2>Est-ce que ça marche ?</h2><div>${l.map(([a, b, d, e]) => `<div class="li" style="flex-wrap:wrap"><span class="f1">${a}<br><span class="s d">${d}</span></span><span class="n">${b}</span>${e || ''}</div>`).join('')}</div></section>`;
 }
 function courbePoids() {
   const l = Object.values(D.jours).filter(j => j.poids).sort((a, b) => a.date < b.date ? -1 : 1);
-  return `<section class="w"><h2>Mon poids</h2>${l.length ? courbe(l.map(j => ({ x: j.date, y: j.poids })), 'kg') : '<p class="d">Note ton poids depuis l’accueil, une fois par semaine, le matin.</p>'}</section>`;
+  return `<section class="w"><h2>Mon poids</h2>${l.length ? courbe(l.map(j => ({ x: j.date, y: j.poids })), 'kg') : '<p class="d">Je te le demande toutes les deux semaines.</p>'}<button data-a="feuille:pesee">Noter mon poids</button></section>`;
 }
 
 /* ================= Repas ================= */
@@ -492,12 +491,13 @@ ${vac ? '<p>Tu es en vacances une partie de cette semaine : va en matinée, c’
 <div class="leg"><span><i class="a1"></i>Calme</span><span><i class="a2"></i>Moyen</span><span><i class="a3"></i>Chargé</span><span><i class="moi" style="box-shadow:inset 0 0 0 2.5px #f4b400"></i>Noté par toi</span></div>
 <p class="s d">Au départ, ce sont des habitudes générales des salles, pas des mesures de ton club. Tes notes en fin de séance les remplacent peu à peu. L’appli Basic-Fit montre l’affluence de ton club : regarde-la avant de partir.</p>
 <p><b>Pour éviter la foule :</b> arrive avant 17 h en semaine, et dès l’ouverture à 9 h le week-end. Janvier est souvent plus chargé.</p></section>
-<section class="w"><h2>Mon club à Metz</h2><div>${Object.entries(CLUBS).map(([k, n]) => `<label class="c li"><input type="radio" style="width:22px;min-height:22px;flex:none" name="club" id="club-${k}" data-c="club:${k}"${p.club === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="s d">Horaires annoncés pour les quatre : 6 h à 22 h 30 en semaine, 9 h à 19 h le week-end. Vérifie les jours fériés. <a href="https://www.basic-fit.com/fr-fr/salles-de-sport/metz" style="color:inherit">Voir sur basic-fit.com</a></p></section>`;
+<section class="w"><h2>Mon club à Metz</h2><div>${Object.entries(CLUBS).map(([k, n]) => `<label class="c li"><input type="radio" style="width:22px;min-height:22px;flex:none" name="club" id="club-${k}" data-c="club:${k}"${p.club === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="s d">Horaires annoncés pour les quatre : 6 h à 22 h 30 en semaine, 9 h à 19 h le week-end. Vérifie les jours fériés. <a href="https://www.basic-fit.com/fr-fr/salles-de-sport/metz" style="color:inherit">Voir sur basic-fit.com</a></p></section><section class="w"><button class="g" style="justify-self:start" data-a="feuille:reglages">Réglages</button></section>`;
 }
 
 /* ================= Feuilles (fenêtres) ================= */
 const feuilles = {
   methode() { return ['Pourquoi ce programme', `<p>Le programme suit des synthèses d’études. Chaque point dit ce qu’on sait, ce que l’application en fait, et si c’est sûr.</p>${METHODE.map(([t, x, n, q, u]) => `<div class="pile" style="gap:4px;border-top:1px solid var(--trait);padding-top:12px"><h3>${t}</h3><p>${x}</p><p class="s d">${n}. <a href="${u}" style="color:inherit">${q}</a></p></div>`).join('')}`]; },
+  pesee() { return ['Tu pèses combien ?', `<label>Poids en kilos<input id="f-poids" data-f="poids" inputmode="decimal" autocomplete="off" autofocus placeholder="${poidsActuel() ? nf(poidsActuel()) : ''}" value="${esc(S.f.poids ?? '')}"></label><button class="p xl" data-a="peser">Enregistrer</button><button data-a="fermer">Plus tard</button>`]; },
   mesures() { const m = jour(auj()).mesures || {}; return ['Mes mesures en cm', `<p class="d">Muscle froid, avant la séance. Remplis seulement ce que tu veux suivre.</p><div class="saisie">${Object.entries(MESURES).map(([k, n]) => `<label>${n}<input id="f-m${k}" data-f="m${k}" inputmode="decimal" value="${esc(S.f['m' + k] ?? m[k] ?? '')}"></label>`).join('')}</div><button class="p xl" data-a="sauvermesures">Enregistrer</button>`]; },
   travail(d, cr) {
     const f = S.f, l = assiette(), t = total(l);
@@ -507,7 +507,7 @@ const feuilles = {
     const p = P(), f = S.f, v = k => esc(f[k] ?? (p[k] ?? '')), c = cible();
     return ['Réglages', `<div class="saisie"><label>Taille en cm<input id="f-taille" data-f="taille" inputmode="numeric" value="${v('taille')}"></label><label>Poids en kg<input id="f-poids" data-f="poids" inputmode="decimal" value="${esc(f.poids ?? (poidsActuel() ?? ''))}"></label><label>Âge<input id="f-age" data-f="age" inputmode="numeric" value="${v('age')}"></label><label>Sexe (calcul)<select id="f-sexe" data-f="sexe">${[['', 'À choisir'], ['h', 'Homme'], ['f', 'Femme'], ['n', 'Ne pas dire']].map(([a, b]) => `<option value="${a}"${(f.sexe ?? p.sexe) === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label></div>
 <label>Mon but<select id="f-objectif" data-f="objectif">${[['masse', 'Prendre du muscle'], ['recompo', 'Garder mon poids, avec plus de muscle'], ['seche', 'Perdre du gras']].map(([a, b]) => `<option value="${a}"${(f.objectif ?? p.objectif) === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label>
-${c ? `<p class="s d">Objectif actuel : ${nf(c.k, 0)} kcal, ${c.p} g de protéines, ${c.g} g de glucides, ${c.l} g de lipides par jour. Tes besoins sont estimés à ${nf(c.besoin, 0)} kcal${p.ajust ? `, avec ${p.ajust > 0 ? '+' : ''}${p.ajust} kcal d’ajustement` : ''}. L’onglet Progrès compare avec tes pesées et propose de corriger. En cas de souci de santé, vois un médecin.</p>` : ''}
+${c ? `<p class="s d">Objectif actuel : ${nf(c.k, 0)} kcal, ${c.p} g de protéines, ${c.g} g de glucides, ${c.l} g de lipides par jour. Tes besoins sont estimés à ${nf(c.besoin, 0)} kcal${p.ajust ? `, avec ${p.ajust > 0 ? '+' : ''}${p.ajust} kcal d’ajustement` : ''}. Elles se corrigent à chaque pesée. En cas de souci de santé, vois un médecin.</p>` : ''}
 ${[['dej', 'Je déjeune au travail'], ['diner', 'Je dîne au travail']].map(([cr, n]) => `<div class="pile" style="gap:6px"><b class="s">${n}</b><div class="seg" role="group" aria-label="${n}">${[1, 2, 3, 4, 5, 6, 0].map(j => `<button data-a="trav:${cr}:${j}" aria-pressed="${(f.travail ?? p.travail)[cr].includes(j)}" style="padding-inline:4px">${['di', 'lu', 'ma', 'me', 'je', 've', 'sa'][j]}</button>`).join('')}</div></div>`).join('')}<p class="s d">Pendant les vacances scolaires, les menus prévoient tous les repas à la maison.</p>
 <label class="c"><input type="checkbox" id="f-creatine" data-f="creatine"${(f.creatine ?? p.creatine) ? ' checked' : ''}><span>Je prends de la créatine</span></label>
 <label class="c"><input type="checkbox" id="f-douce" data-f="douce"${(f.douce ?? p.douce) ? ' checked' : ''}><span>Reprise douce : 6 séances sans aller à l’échec</span></label>
@@ -593,7 +593,12 @@ const actions = {
   tab(t) { S.tab = t; S.sem = 0; S.jourRepas = null; rendre(); scrollTo(0, 0); },
   feuille: ouvrir, fermer, demarrer,
   annuler() { const u = $('#toast')._u; $('#toast').classList.remove('on'); u?.(); rendre(); if (S.feuille) peindreFeuille(); },
-  poids() { const v = num($('#poidsjour').value); if (!v || v < 30 || v > 250) return toast('Entre un poids en kilos.'); if (majJour(auj(), { poids: v })) { toast('Poids noté'); rendre(); } },
+  peser() {
+    const v = num(S.f.poids); if (!v || v < 30 || v > 250) return toast('Entre ton poids en kilos.'); if (!majJour(auj(), { poids: v })) return;
+    // Les calories suivent le poids : 100 kcal de plus ou de moins, dans la limite de 400
+    const t = tendance(), a = P().ajust || 0, n = t && t.sens && !t.frais ? Math.max(-400, Math.min(400, a + 100 * t.sens)) : a;
+    if (n !== a) majP({ ajust: n, ajustDate: auj() }); fermer(); toast(n === a ? 'Poids noté' : n > a ? 'Poids noté. J’ajoute 100 kcal par jour.' : 'Poids noté. J’enlève 100 kcal par jour.');
+  },
   ouvrir(i) { S.ouvert = S.ouvert === +i ? -1 : +i; rendre(); },
   pm(i, k, s) { const a = active(), x = a.exos[i], v = saisieDe(a, x), e = exo(x.e), c = num(v[k]) ?? 0; v[k] = k === 'kg' ? Math.max(0, Math.round((c + s * e.pas) * 100) / 100) : Math.max(1, c + +s); const inp = $(`#${k}${i}`); inp.value = nf(v[k], 2); if (e.type === 'barre') $('#cote' + i).textContent = parCote(num(v.kg)) || TYPES.barre.aide; },
   montee(i) { majActive(a => { const x = a.exos[i], kg = num(objectif(x.e).kg) || num(S.saisie[active().id + x.e]?.kg); x.series.push(...montee(x.e, kg).map(s => ({ t: 'E', kg: s.kg, r: s.r, h: Date.now() }))); }); lancerChrono(60); rendre(); },
@@ -609,7 +614,6 @@ const actions = {
   retirer(i) { const g = copie(active().exos); majActive(a => a.exos.splice(i, 1)); toast('Exercice retiré', () => majActive(a => { a.exos = g; })); rendre(); },
   sommeil(h) { if (majJour(auj(), { sommeil: jour(auj()).sommeil === +h ? null : +h })) rendre(); },
   mens(k) { S.mens = k; rendre(); },
-  ajuster(n) { const a = P().ajust || 0, da = P().ajustDate; if (majP({ ajust: a + +n, ajustDate: auj() })) { toast(`Objectif changé de ${n > 0 ? '+' : ''}${n} kcal`, () => majP({ ajust: a, ajustDate: da })); rendre(); } },
   fa(k, v) { S.f[k] = k[0] === 'q' ? +v : v; peindreFeuille(); },
   noterassiette(d, cr) { const l = assiette(); if (!l.length) return toast('Choisis au moins un aliment.'); if (ajouterEntrees(d, cr, l)) { S.tab = 'repas'; S.sousRepas = 'journal'; S.jourRepas = d; fermer(); } },
   trav(cr, j) { const t = copie(S.f.travail ?? P().travail), l = t[cr], i = l.indexOf(+j); if (i < 0) l.push(+j); else l.splice(i, 1); S.f.travail = t; peindreFeuille(); },
@@ -688,8 +692,8 @@ document.addEventListener('input', e => {
   if (t.dataset.s) { const [i, k] = t.dataset.s.split(':'), a = active(); if (!a) return; const s = saisieDe(a, a.exos[i]); s[k] = k === 't' ? (v ? 'E' : 'S') : v; if (k === 'kg' && exo(a.exos[i].e).type === 'barre') $('#cote' + i).textContent = parCote(num(v) || 0) || TYPES.barre.aide; }
 });
 document.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { const [k, a] = c.split(':'); changements[k]?.(a, e.target); } });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.s && e.target.type !== 'checkbox') actions.valider(+e.target.dataset.s.split(':')[0]); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { vider(); rendre(true); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && S.feuille?.[0] === 'pesee' && e.target.id === 'f-poids') return actions.peser(); if (e.key === 'Enter' && e.target.dataset?.s && e.target.type !== 'checkbox') actions.valider(+e.target.dataset.s.split(':')[0]); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.jourVu !== auj()) { S.jourVu = auj(); lance = false; auDemarrage(); } vider(); rendre(true); } });
 
 /* ================= Départ ================= */
 window.claude?.hot?.snapshot?.(() => { const { ia, ...r } = S; return copie(r); });
