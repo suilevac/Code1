@@ -91,7 +91,7 @@ async function brancher() {
 let lance = false;
 function auDemarrage() { // une fois, quand toutes les données sont là
   if (lance || !base.pret) return; lance = true; consommer();
-  if (cible() && (!menus().jours[auj()] || menus().sig !== signature())) genererMenus();
+  if (cible() && (!menus().jours[depart()] || menus().sig !== signature())) genererMenus();
   let report = ''; try { report = localStorage.getItem('muscu-pesee'); } catch { /* pas de stockage */ }
   const der = Object.values(D.jours).filter(j => j.poids).map(j => j.date).sort().at(-1);
   if ((!der || ecart(der, auj()) >= 14) && report !== auj() && !active() && !S.feuille) setTimeout(() => { if (S.feuille || editeur() || active()) return; try { localStorage.setItem('muscu-pesee', auj()); } catch { /* pas de stockage */ } ouvrir('pesee'); }, 600); // une seule fois par jour
@@ -99,8 +99,9 @@ function auDemarrage() { // une fois, quand toutes les données sont là
 const pretOuDire = () => base.pret || (toast('Tes données arrivent encore, réessaie dans un instant.'), false);
 
 /* ================= Réglages ================= */
-const DEFAUT = { taille: null, poids: null, age: null, sexe: '', objectif: 'masse', travail: { dej: [1, 2, 4, 5], diner: [4] }, creatine: false, whey: false, ajust: 0, ajustDate: '', club: 'serpenoise', plan: { 2: '16:00', 4: '16:00', 6: '09:00' }, jambes: false, douce: true, barre: 20, gouts: {}, exos: [], prog: {}, aliments: [] };
+const DEFAUT = { taille: null, poids: null, age: null, sexe: '', objectif: 'masse', travail: { dej: [1, 2, 4, 5], diner: [4] }, creatine: false, whey: false, ajust: 0, ajustDate: '', club: 'serpenoise', plan: { 2: '16:00', 4: '16:00', 6: '09:00' }, jambes: false, debut: '', douce: true, barre: 20, gouts: {}, exos: [], prog: {}, aliments: [] };
 const P = () => ({ ...DEFAUT, ...(D.reglages.profil || {}) });
+const depart = () => P().debut > auj() ? P().debut : auj(); // premier jour des menus et des séances
 const majP = o => { if (!pretOuDire()) return false; garder('reglages', 'profil', { ...P(), ...o }); return true; };
 const exo = id => EXOS[id] || P().exos.find(e => e.id === id) || { id, nom: 'Exercice supprimé', muscle: '', type: 'machine', pas: 2.5, min: 8, max: 12, repos: 90, conseil: '' };
 const geste = (id, k = '') => GESTES[id] ? `<span class="mvt ${k}" role="img" aria-label="${k.includes('fixe') ? '' : 'Mouvement : départ puis arrivée'}" style="background-image:url(gestes/${id}.webp)"></span>` : '';
@@ -178,7 +179,7 @@ function parCote(kg) {
 const prochainType = () => { const r = rotation(), l = finies().filter(s => r.includes(s.type)).at(-1); return l ? r[(r.indexOf(l.type) + 1) % r.length] : r[0]; };
 const planSemaine = l => {
   const s = D.reglages.planning?.semaines?.[l]; if (s) return s;
-  const o = {}; for (const [j, h] of Object.entries(P().plan)) o[plus(l, (+j + 6) % 7)] = h; return o;
+  const o = {}; for (const [j, h] of Object.entries(P().plan)) { const d = plus(l, (+j + 6) % 7); if (d >= P().debut) o[d] = h; } return o;
 };
 function semaine(l) {
   const plan = planSemaine(l), r = rotation(), fait = {};
@@ -217,31 +218,36 @@ const plat = (id, f) => RECETTES[id].ing.map(([a, g]) => ({ a, g: dose(a, g, f) 
 const valPlat = (id, f) => total(plat(id, f).map(x => val(ALIMENTS[x.a], x.g)));
 const enUnite = (a, g) => ENTIER.includes(a.id) ? pl(g / a.u, a.un) : `${nf(g)} g`;
 const permise = r => !r.ing.some(([a]) => P().gouts[a] === -1 || a === 'whey' && !P().whey);
-const signature = () => JSON.stringify([Object.entries(P().gouts).filter(x => x[1]).sort(), P().travail, !!P().whey, 'v2']); // les menus se refont quand les goûts changent
+const signature = () => JSON.stringify([Object.entries(P().gouts).filter(x => x[1]).sort(), P().travail, !!P().whey, P().debut, 'v3']); // les menus se refont quand les goûts changent
 function doserRecette(id, cr) { const c = cible() || { k: 2000 }; return Math.min(1.6, Math.max(.6, Math.round(c.k * PARTS[cr] / valPlat(id, 1).k * 10) / 10)); }
 const TRAV = 28; // protéines estimées d'un repas au travail, en g
 const valCase = (x, cr) => x.w ? { k: (cible()?.k || 2000) * PARTS[cr], p: TRAV, gl: 0, l: 0 } : valPlat(x.r, x.f);
 const menus = () => D.reglages.menu || { jours: {} };
 /* Choisit les plats d'une période d'un seul coup : peu d'articles, paquets finis, prix bas, calories et protéines tenues.
-   Chaque plat est cuisiné pour deux repas. Les restes de la réserve sont utilisés d'abord. */
+   Un plat est cuisiné une fois et mangé deux jours d'affilée. Les restes de la réserve sont utilisés d'abord. */
 const paquet = a => { const x = ACHATS[a]; return x && (MAGASINS[panier().magasin].de ? x.pde : x.pfr) || ALIMENTS[a].u; };
 function planifier(debut, n, stock) {
   const c = cible() || { k: 2000, p: 120 }, sem = n / 7, jours = [], mains = [], hier = new Set(Object.values(menus().jours).flatMap(j => Object.values(j)).map(x => x.r));
   for (let i = 0; i < n; i++) { const d = plus(debut, i), crs = d === auj() ? restants(new Date().getHours()) : Object.keys(CRENEAUX); jours.push({ d, i, crs, bosse: !enVacances(d) && ![0, 3, 6].includes(jd(d).getDay()) }); for (const cr of ['dej', 'diner']) if (crs.includes(cr) && !auTravail(d, cr)) mains.push({ i, cr }); }
   const fiche = (r, cr) => { const f0 = doserRecette(r.id, cr); return [0, .1, -.1, .2].map(x => Math.round((f0 + x) * 10) / 10).filter(f => f >= .6 && f <= 1.7).map(f => ({ r, f, q: plat(r.id, f), v: valPlat(r.id, f) })); };
-  const pool = cr => { const t = Object.values(RECETTES).filter(r => r.cr.includes(cr)), ok = t.filter(r => permise(r) && !r.ing.some(([a]) => CHER.includes(a))); return (ok.length > 3 ? ok : t.filter(permise).length ? t.filter(permise) : t).flatMap(r => fiche(r, cr)); };
+  const pool = cr => { const t = Object.values(RECETTES).filter(r => r.cr.includes(cr)), ok = t.filter(r => permise(r) && simple(r, cr) && !r.ing.some(([a]) => CHER.includes(a))); return (ok.length > 3 ? ok : t.filter(permise).length ? t.filter(permise) : t).flatMap(r => fiche(r, cr)); };
   const pm = [...new Map([...pool('dej'), ...pool('diner')].map(x => [x.r.id + x.f, x])).values()], pp = pool('petit'), pc = pool('col'), au = l => l[Math.random() * l.length | 0];
-  // Deux plats alternent (A B A B) : jamais deux fois le même le même jour, et la part gardée se mange dans les deux jours
-  const lot = [], pair = []; let lots = 0;
-  for (let k = 0; k < mains.length; k += 4) { const g = Math.min(4, mains.length - k); for (const [x, y] of g === 4 ? [[0, 2], [1, 3]] : g === 3 ? [[0, 2], [1]] : g === 2 ? [[0, 1]] : [[0]]) { lot[k + x] = lots; if (y) { lot[k + y] = lots; pair[k + x] = k + y; pair[k + y] = k + x; } lots++; } }
+  // Un plat cuisiné sert deux jours d'affilée. À défaut, midi et soir du même jour. Jamais plus tard que le lendemain.
+  const lot = [], pair = [], memo = {}, cout = (x, y) => { const e = mains[y] ? mains[y].i - mains[x].i : 9; return e === 1 ? 0 : e === 0 ? 2 : 99; };
+  const range = k => { if (k >= mains.length) return { s: 0, l: [] }; if (memo[k]) return memo[k]; const o = [[3, [[k]], 1], [cout(k, k + 1), [[k, k + 1]], 2]]; if (k + 3 < mains.length) o.push([cout(k, k + 2) + cout(k + 1, k + 3), [[k, k + 2], [k + 1, k + 3]], 4]); return memo[k] = o.map(([c, l, n]) => { const z = range(k + n); return { s: c + z.s, l: [...l, ...z.l] }; }).sort((x, y) => x.s - y.s)[0]; };
+  const cuissons = range(0).l, lots = cuissons.length; cuissons.forEach(([x, y], n) => { lot[x] = n; if (y !== undefined) { lot[y] = n; pair[x] = y; pair[y] = x; } });
+  let achat = debut; if (debut > auj()) { achat = plus(debut, -1); while (achat > auj() && (jd(achat).getDay() === 0 || ferieSarre(achat))) achat = plus(achat, -1); } const avance = ecart(achat, debut); // les courses se font avant
   const nb = Math.ceil(sem) * 2;
   const prend = (l, j) => { const k = Math.floor(j.i / 7) * 2, z = [l[k], l[k + 1]]; return j.bosse && z.some(x => SAC.includes(x.r.id)) ? z.find(x => SAC.includes(x.r.id)) : z[j.i % 2]; };
   function note(e) {
     const q = {}, nbP = {}, K = jours.map(() => 0), PR = jours.map(() => 0), nbM = {}; let s = 0;
-    const mange = (x, i) => { K[i] += x.v.k; PR[i] += x.v.p; for (const y of x.q) { q[y.a] = (q[y.a] || 0) + y.g; if (i >= (VIE[y.a] || 99)) s += 1.5; } };
+    const mange = (x, i) => { K[i] += x.v.k; PR[i] += x.v.p; for (const y of x.q) { q[y.a] = (q[y.a] || 0) + y.g; if (i + avance >= (VIE[y.a] || 99)) s += 3; } };
     mains.forEach((m, k) => { const x = e.m[lot[k]]; if (!x.r.cr.includes(m.cr)) s += 30; mange(x, m.i); nbM[x.r.id] = (nbM[x.r.id] || 0) + 1; });
     for (const j of jours) { const P1 = prend(e.p, j), C1 = prend(e.c, j); for (const [cr, x] of [['petit', P1], ['col', C1]]) if (j.crs.includes(cr) && !auTravail(j.d, cr)) { mange(x, j.i); nbP[x.r.id] = (nbP[x.r.id] || 0) + 1; } if (P1.r === C1.r || P1.r.ing[0][0] === C1.r.ing[0][0]) s += .8; if (j.bosse && P1.r.min > 8) s += .5; }
     for (let k = 1; k < e.m.length; k++) if (e.m[k].r === e.m[k - 1].r) s += 3;
+    e.m.forEach((x, n) => { if (cuissons[n].length > 1 && SEUL.includes(x.r.id)) s += 20; });
+    s -= Math.min(Object.keys(nbM).filter(k => JAPON.includes(k)).length, Math.round(2.5 * sem)) * 3;
+    if (nbM.bolquinoa) s -= 6;
     for (const k in nbM) { s += Math.max(0, nbM[k] - 2 * Math.ceil(sem)) * 2.5; if (hier.has(k)) s += .6; }
     s += Math.max(0, Math.min(lots, Math.round(4 * sem)) - Object.keys(nbM).length) * 5; // au moins quatre plats différents par semaine
     for (const k in nbP) s += Math.max(0, nbP[k] - 5 * sem) * 1.5;
@@ -269,14 +275,15 @@ function planifier(debut, n, stock) {
   const o = {}; for (const j of jours) { o[j.d] = {}; for (const cr of j.crs) { if (auTravail(j.d, cr)) o[j.d][cr] = { w: 1 }; else if (cr === 'petit' || cr === 'col') { const x = prend(best.e[cr[0]], j); o[j.d][cr] = { r: x.r.id, f: x.f }; } } }
   mains.forEach((m, k) => {
     const x = best.e.m[lot[k]], y = { r: x.r.id, f: x.f }, v = mains[pair[k]];
-    if (v && !SEUL.includes(x.r.id) && Math.abs(v.i - m.i) <= 2) { if (k > pair[k]) y.reste = 1; else y.pour = [plus(debut, v.i), v.cr]; }
+    if (v) { if (k > pair[k]) y.reste = 1; else y.pour = [plus(debut, v.i), v.cr]; }
     o[jours[m.i].d][m.cr] = y;
   });
   return o;
 }
+const simple = (r, cr) => r.min <= (cr === 'petit' ? 8 : 20); // rien de long en semaine
 const reserve = () => Object.fromEntries(Object.entries(panier().stock).map(([a, x]) => [a, x.g]));
 const dureeMenu = () => panier().duree === 14 ? 14 : 7;
-function genererMenus() { if (!pretOuDire()) return; garder('reglages', 'menu', { jours: planifier(auj(), dureeMenu(), reserve()), sig: signature() }); }
+function genererMenus() { if (!pretOuDire()) return; garder('reglages', 'menu', { jours: planifier(depart(), dureeMenu(), reserve()), sig: signature() }); }
 
 /* ================= État de l'écran ================= */
 let S = { tab: 'accueil', sousRepas: 'journal', jourRepas: null, ouvert: 0, saisie: {}, progExo: null, mesure: 'charge', feuille: null, f: {}, chrono: null, sem: 0, aff: null };
@@ -344,12 +351,12 @@ const graphes = r => { ro.disconnect(); document.querySelectorAll('svg[data-g]')
 /* ================= Accueil ================= */
 const barre = (n, v, c, u) => `<div class="barre"><div class="row sb"><span>${n}</span><span><b class="n">${nf(v, 0)}</b> <span class="d">sur ${nf(c, 0)} ${u}</span></span></div><div class="rail"><i style="width:${Math.min(100, v / c * 100)}%"></i></div></div>`;
 function accueil() {
-  const n = prochaine(), a = active(), t = a ? a.type : n.type, sem = semaine(lundi(auj())), aff = sem.filter(x => !x.passe || finies()[0]?.date < x.d), d = auj(), j = jour(d), h = new Date().getHours();
-  const crs = Object.keys(CRENEAUX), cr = crs.slice(h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3).find(k => !j.repas.some(x => x.cr === k)), m = cr && (auTravail(d, cr) ? { w: 1 } : menus().jours[d]?.[cr]);
+  const n = prochaine(), a = active(), t = a ? a.type : n.type, sem = semaine(lundi(depart())), aff = sem.filter(x => !x.passe || finies()[0]?.date < x.d), d = auj(), j = jour(d), h = new Date().getHours();
+  const crs = Object.keys(CRENEAUX), cr = crs.slice(h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3).find(k => !j.repas.some(x => x.cr === k)), av = depart() > d, m = cr && (auTravail(d, cr) ? { w: 1 } : menus().jours[d]?.[cr]);
   return `<div class="hero s${t}"><div class="w"><div class="pile" style="gap:6px"><span id="etat" class="s"></span><h1>${SEANCES[t].nom}</h1><p>${a ? `Commencée à ${esc(a.heure)}` : n.d ? `${quand(n.d)} à ${hh(n.h)}` : 'Aucun jour prévu pour l’instant.'}</p></div>
 ${aff.length ? `<div class="disques${aff.length === 1 ? ' seul' : ''}">${aff.map(x => `<button data-a="${x.fait ? 'feuille:detail:' + x.fait.id : 'tab:salle'}">${disque(x)}</button>`).join('')}</div>` : ''}
 <button class="p xl" data-a="${a ? 'tab:seance' : 'demarrer:' + t}">${a ? 'Reprendre la séance' : 'Commencer la séance'}</button></div></div>
-<section class="w"><h2>${cr ? CRENEAUX[cr] : 'Repas'}</h2>${!cr ? '<p class="d">Tout est noté pour aujourd’hui.</p>' : m?.w ? `<button class="xl" data-a="feuille:travail:${d}:${cr}">Noter mon repas au travail</button>` : m ? `<button class="li" data-a="feuille:recette:${m.r}:${m.f}:${cr}:${d}"><span class="f1"><b>${RECETTES[m.r].nom}</b><br><span class="d s">${m.reste ? 'Déjà prêt, à réchauffer' : `${RECETTES[m.r].min} minutes${m.pour ? ', pour 2 repas' : ''}. Voir la recette`}</span></span></button>` : `<button data-a="feuille:aliment:${d}:${cr}">Noter ce que je mange</button>`}</section>`;
+<section class="w"><h2>${av ? 'Repas' : cr ? CRENEAUX[cr] : 'Repas'}</h2>${av ? `<p>Tes menus commencent ${quand(depart()).toLowerCase()}.</p><button data-a="tab:courses">Voir mes courses</button>` : !cr ? '<p class="d">Tout est noté pour aujourd’hui.</p>' : m?.w ? `<button class="xl" data-a="feuille:travail:${d}:${cr}">Noter mon repas au travail</button>` : m ? `<button class="li" data-a="feuille:recette:${m.r}:${m.f}:${cr}:${d}"><span class="f1"><b>${RECETTES[m.r].nom}</b><br><span class="d s">${m.reste ? 'Déjà prêt, à réchauffer' : `${RECETTES[m.r].min} minutes${m.pour ? ', pour 2 repas' : ''}. Voir la recette`}</span></span></button>` : `<button data-a="feuille:aliment:${d}:${cr}">Noter ce que je mange</button>`}</section>`;
 }
 function progresExo(id, s) { // comparaison avec la fois d'avant
   const h = histo(id), i = h.findIndex(x => x.s.id === s.id), a = h[i], b = h[i - 1]; if (!a || !b) return null;
@@ -483,7 +490,7 @@ ${j.repas.length ? '' : `<button data-a="copierhier:${d}">Copier les repas de la
 }
 function vueMenus() {
   const m = menus().jours, js = Object.keys(m).filter(d => d >= auj()).sort();
-  if (!js.length) return `<section class="w"><div class="bloc pile"><h2>Sept jours de repas, avec ce que tu aimes</h2><p>Je calcule les quantités pour ton objectif de prise de muscle. Les repas pris au travail restent libres, et les autres compensent s’il manque des protéines. Recettes à l’air fryer, au mixeur ou à la poêle, 30 minutes au plus.</p><button class="p" data-a="menus">Préparer mes menus</button><button class="g" data-a="sous:gouts">Vérifier mes goûts d’abord</button></div></section>`;
+  if (!js.length) return `<section class="w"><div class="bloc pile"><h2>Tes repas, avec ce que tu aimes</h2><p>Je calcule les quantités pour ton objectif de prise de muscle. Les repas pris au travail restent libres, et les autres compensent s’il manque des protéines. Recettes à l’air fryer, au mixeur ou à la poêle, 30 minutes au plus.</p><button class="p" data-a="menus">Préparer mes menus</button><button class="g" data-a="sous:gouts">Vérifier mes goûts d’abord</button></div></section>`;
   const prevus = new Set([...semaine(lundi(auj())), ...semaine(plus(lundi(auj()), 7))].filter(x => !x.passe).map(x => x.d));
   return `<section class="w"><div class="row"><button data-a="menus">Refaire les menus</button><button class="g" data-a="tab:courses">Voir les courses</button><button class="g" data-a="feuille:recettes">Toutes les recettes</button></div><label class="c"><input type="checkbox" id="whey" data-c="whey"${P().whey ? ' checked' : ''}>J’ai de la protéine en poudre</label><p class="s d">Touche un plat pour voir comment le faire.</p></section><div class="deux">${js.map(d => { const t = total(Object.entries(m[d]).map(([cr, x]) => valCase(x, cr))); return `<section class="w"><div class="pile" style="gap:2px"><h2>${quand(d)}</h2><p class="s d">${Object.keys(m[d]).length < 4 ? 'Repas qui restent' : `${Object.values(m[d]).some(x => x.w) ? 'Environ ' : ''}${nf(t.k, 0)} kcal, ${nf(t.p, 0)} g de protéines`}${prevus.has(d) ? '. Jour de salle : collation une heure avant' : ''}</p></div><div>${Object.keys(CRENEAUX).map(cr => { const x = m[d][cr]; if (!x) return ''; if (x.w) return `<div class="li"><span class="f1"><span class="s d">${CRENEAUX[cr]}</span><br>Au travail</span>${d === auj() ? `<button data-a="feuille:travail:${d}:${cr}">Noter</button>` : ''}<button class="g" data-a="changer:${d}:${cr}">Cuisiner</button></div>`; const r = RECETTES[x.r]; return `<div class="li"><button class="f1" data-a="feuille:recette:${x.r}:${x.f}:${cr}:${d}"><span class="s d">${CRENEAUX[cr]}, ${x.reste ? 'déjà prêt, à réchauffer' : `${r.outil ? r.outil.toLowerCase() + ', ' : ''}${r.min} min${x.pour ? ', pour 2 repas' : ''}`}</span><br><b>${r.nom}</b></button><button data-a="changer:${d}:${cr}">Changer</button></div>`; }).join('')}</div></section>`; }).join('')}</div>`;
 }
@@ -497,11 +504,11 @@ function listeCourses() { const q = {}; for (const d in menus().jours) if (d >= 
 function consommer() { // retire de la réserve ce que les menus des jours passés ont utilisé
   const c = panier(); if (!c.le || c.le >= auj()) return; const q = {}, stock = {};
   for (let d = c.le; d < auj(); d = plus(d, 1)) besoins(d, d === c.le ? restants(c.h) : Object.keys(CRENEAUX), q);
-  for (const [a, x] of Object.entries(c.stock)) { const g = x.g - (q[a] || 0); if (g > 5 && (['s', 'c'].includes(ACHATS[a]?.rayon) || ecart(x.d, auj()) < 14)) stock[a] = { ...x, g }; }
+  for (const [a, x] of Object.entries(c.stock)) { const g = x.g - (q[a] || 0); if (g > 5 && (['s', 'c'].includes(ACHATS[a]?.rayon) || ecart(x.d, auj()) < 17)) stock[a] = { ...x, g }; }
   garder('reglages', 'courses', { ...c, stock, le: auj(), h: 0 });
 }
 function completerMenus() { // prévoit la suite, sans toucher aux jours déjà prévus
-  const m = copie(menus()), fin = Object.keys(m.jours).filter(d => d >= auj()).sort().at(-1); if (!fin) return genererMenus();
+  const m = copie(menus()), fin = Object.keys(m.jours).filter(d => d >= depart()).sort().at(-1); if (!fin) return genererMenus();
   const st = reserve(), q = listeCourses(); for (const a in q) st[a] = Math.max(0, (st[a] || 0) - q[a]);
   garder('reglages', 'menu', { jours: { ...m.jours, ...planifier(plus(fin, 1), dureeMenu(), st) }, sig: signature() });
 }
@@ -526,12 +533,16 @@ function ouverture(m) {
   if (t === '12-24' || t === '12-31') return `<b>Aujourd’hui, ça ferme tôt</b>, souvent dès 14 h. Vérifie l’horaire de ton magasin.${suite}`;
   return suite ? `<b>Demain, c’est fermé en Allemagne.</b> Ça rouvre ${quand(r).toLowerCase()}.` : 'Fermé le dimanche et les jours fériés allemands. En Sarre, ça ferme à 20 h au plus tard.';
 }
+function avantDepart(m) { // dernier jour ouvert avant le début des menus
+  const t = depart(); let d = plus(t, -1); while (d > auj() && (jd(d).getDay() === 0 || MAGASINS[m].de && ferieSarre(d))) d = plus(d, -1);
+  return `<b>Tes menus commencent ${quand(t).toLowerCase()}.</b> Fais tes courses ${quand(d).toLowerCase()}.`;
+}
 function ligneCourse(id, fr, de, texte, pris, fiche) { return `<div class="li course${pris ? ' pris' : ''}"><label class="c f1"><input type="checkbox" id="co-${esc(id)}" data-c="pris:${esc(id)}"${pris ? ' checked' : ''}><span class="f1"><b>${esc(fr)}</b>${de ? `<br><span lang="de">${de}</span>` : ''}${texte ? `<br><span class="s d">${texte}</span>` : ''}</span></label><button class="g" data-a="${fiche}" aria-label="Options pour ${esc(fr)}">•••</button></div>`; }
 function courses() {
   const c = panier(), M = MAGASINS[c.magasin], l = aAcheter(), js = Object.keys(menus().jours).filter(d => d >= auj()).sort(), fin = js.at(-1), texteR = [...new Set(js.flatMap(d => Object.values(menus().jours[d])).filter(x => x.r).map(x => x.r))].map(k => RECETTES[k].etapes.join(' ')).join(' ').toLowerCase(), fonds = Object.keys(FONDS).filter(k => !c.fonds[k] && (c.pris[k] || new RegExp(`(^|[^a-zà-ÿ])${k}([^a-zà-ÿ]|$)`).test(texteR)));
   const tout = [...l.map(x => x.a), ...c.extra.map(x => x.id)], prix = somme(l, x => x.prix), restes = l.filter(x => x.perdu > 60), pris = tout.filter(k => c.pris[k]).length, o = ouverture(c.magasin), mois = c.histo.filter(x => x.d.slice(0, 7) === auj().slice(0, 7) && x.prix);
   const titre = k => `<h2>${RAYONS[k][0]}${M.de ? ` <span class="s d" lang="de">${RAYONS[k][1]}</span>` : ''}</h2>`;
-  return `<div class="w titre pile"><h1>Courses</h1><div class="seg" role="group" aria-label="Magasin">${Object.entries(MAGASINS).map(([k, m]) => `<button data-a="magasin:${k}" aria-pressed="${k === c.magasin}">${m.nom}</button>`).join('')}</div><div class="seg" role="group" aria-label="Durée">${[[7, '1 semaine'], [14, '2 semaines']].map(([k, m]) => `<button data-a="dureecourses:${k}" aria-pressed="${k === dureeMenu()}">${m}</button>`).join('')}</div>${o ? `<p>${o}</p>` : ''}</div>
+  return `<div class="w titre pile"><h1>Courses</h1><div class="seg" role="group" aria-label="Magasin">${Object.entries(MAGASINS).map(([k, m]) => `<button data-a="magasin:${k}" aria-pressed="${k === c.magasin}">${m.nom}</button>`).join('')}</div><div class="seg" role="group" aria-label="Durée">${[[7, '1 semaine'], [14, '2 semaines']].map(([k, m]) => `<button data-a="dureecourses:${k}" aria-pressed="${k === dureeMenu()}">${m}</button>`).join('')}</div>${depart() > auj() ? `<p>${avantDepart(c.magasin)}</p>` : ''}${o ? `<p>${o}</p>` : ''}</div>
 <section class="w">${!js.length ? '<p>La liste se remplit à partir de tes menus.</p>' : `${l.length ? `<h2>${pl(l.length, 'article')}, environ ${nf(Math.max(5, Math.round(prix / 5) * 5))} €</h2>` : ''}<p class="d">Pour une personne, jusqu’à ${quand(fin).toLowerCase()}. ${l.length ? 'Le prix est une estimation.' : ''}${pris ? ` ${pris} dans le caddie.` : ''}</p>`}${!js.length || ecart(auj(), fin) < 3 ? '<button data-a="prevoir">Prévoir la suite</button>' : ''}</section>
 ${!l.length && js.length ? '<section class="w"><div class="bloc"><b>Tu as tout ce qu’il faut</b> pour tes menus.</div></section>' : ''}
 <div class="deux">${Object.keys(RAYONS).map(k => { const z = l.filter(x => x.x.rayon === k); return z.length ? `<section class="w">${titre(k)}<div>${z.map(x => ligneCourse(x.a, x.x.fr, M.de ? x.x.de : '', x.texte, c.pris[x.a], 'feuille:article:' + x.a)).join('')}</div></section>` : ''; }).join('')}
@@ -735,10 +746,12 @@ const actions = {
   menus() { const avant = D.reglages.menu && copie(D.reglages.menu); if (!base.pret) return pretOuDire(); genererMenus(); S.tab = 'repas'; S.sousRepas = 'menus'; rendre(); toast('Menus prêts', avant && (() => garder('reglages', 'menu', avant))); },
   changer(d, cr) { // propose d'abord le plat qui demande le moins d'achats en plus
     if (!pretOuDire()) return; const m = copie(menus()), x = m.jours[d][cr], cle = d + cr; if (S.essais?.cle !== cle) S.essais = { cle, vus: [] }; if (x.r) S.essais.vus.push(x.r);
-    if (x.pour) { const y = m.jours[x.pour[0]]?.[x.pour[1]]; if (y) delete y.reste; } if (x.reste) for (const j of Object.values(m.jours)) for (const y of Object.values(j)) if (y.pour?.[0] === d && y.pour[1] === cr) delete y.pour;
+    let lie = x.pour; if (x.reste) for (const a in m.jours) for (const b in m.jours[a]) { const y = m.jours[a][b]; if (y.pour?.[0] === d && y.pour[1] === cr) lie = [a, b]; } if (lie) delete m.jours[lie[0]]?.[lie[1]];
     delete m.jours[d][cr]; const q = {}; for (const j in m.jours) if (j >= auj()) for (const y of Object.values(m.jours[j])) if (y.r) for (const z of plat(y.r, y.f)) q[z.a] = 1; for (const a in panier().stock) q[a] = 1;
-    const l = Object.values(RECETTES).filter(r => r.cr.includes(cr) && permise(r) && !r.ing.some(([a]) => CHER.includes(a))); let reste = l.filter(r => !S.essais.vus.includes(r.id)); if (!reste.length) { S.essais.vus = []; reste = l; }
-    const r = reste.map(r => [r, somme(r.ing, ([a]) => q[a] ? 0 : 1 + (PRIX[a] || 1))]).sort((a, b) => a[1] - b[1])[0]?.[0]; if (!r) return; m.jours[d][cr] = { r: r.id, f: doserRecette(r.id, cr) }; garder('reglages', 'menu', m); rendre();
+    const l = Object.values(RECETTES).filter(r => r.cr.includes(cr) && permise(r) && simple(r, cr) && (!lie || r.cr.includes(lie[1]) && !SEUL.includes(r.id)) && !r.ing.some(([a]) => CHER.includes(a))); let reste = l.filter(r => !S.essais.vus.includes(r.id)); if (!reste.length) { S.essais.vus = []; reste = l; }
+    const r = reste.map(r => [r, somme(r.ing, ([a]) => q[a] ? 0 : 1 + (PRIX[a] || 1))]).sort((a, b) => a[1] - b[1])[0]?.[0]; if (!r) return; const n = { r: r.id, f: doserRecette(r.id, cr) }; m.jours[d][cr] = n;
+    if (lie) { m.jours[lie[0]][lie[1]] = x.pour ? { ...n, reste: 1 } : { ...n, pour: [d, cr] }; if (x.pour) n.pour = lie; else n.reste = 1; }
+    garder('reglages', 'menu', m); rendre();
   },
   mange(d, cr) { const m = menus().jours[d][cr]; ajouterEntrees(d, cr, entreesPlat(m.r, m.f)); rendre(); },
   mangerrecette(r, f, cr, d) { if (ajouterEntrees(d, cr, entreesPlat(r, +f))) { S.tab = 'repas'; S.sousRepas = 'journal'; S.jourRepas = d; fermer(); } },
