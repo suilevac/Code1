@@ -132,3 +132,13 @@ dialog header{position:sticky;top:0;background:var(--bg);z-index:2;display:flex;
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:20;background:var(--ink);color:var(--bg);border-radius:10px;padding:11px 16px;font-weight:600;width:max-content;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1;pointer-events:auto}#toast button{background:none;color:inherit;text-decoration:underline;min-height:32px;padding:0 0 0 12px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Gestes : une image contient le départ et l'arrivée */
+.mvt{display:block;width:124px;aspect-ratio:1;flex:none;background:#fff 0 0/200% 100% no-repeat;border-radius:12px;animation:mvt 2.4s step-end infinite}
+.mvt.fixe{width:60px;animation:none;border-radius:8px}.mvt.grand{width:min(100%,340px);margin-inline:auto;border:1px solid var(--trait);border-radius:14px}
+@keyframes mvt{0%{background-position:0 0}50%{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.mvt{animation:none}.mvt.grand{aspect-ratio:2;width:100%;background-size:100% 100%}}
+.voir{display:flex;gap:14px;align-items:center;text-align:left;background:var(--bg);padding:8px;font-weight:450;width:100%}
+button.ex{width:100%;text-align:left;background:none;color:inherit;border-color:color-mix(in srgb,currentColor 25%,transparent)}
+.etape{align-items:start!important}.etape>button{flex:none}.etape>.n{min-width:18px}
+dialog #chrono{bottom:0;position:sticky}

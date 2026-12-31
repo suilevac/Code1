@@ -1,0 +1,5 @@
+Dessins des mouvements : deux positions par image, départ puis arrivée.
+Source : Everkinetic (Greg Priday), https://github.com/everkinetic/data
+Licence : Creative Commons Attribution - Partage dans les mêmes conditions 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/deed.fr
+Modifications : les deux positions sont réunies, recadrées et converties en WebP.
+Dessins propres à ce projet, sous la même licence : abdom, butterfly, chestinc, eph, epm, face, hip, latm, latp, oism, rowm, tirv, trio.
