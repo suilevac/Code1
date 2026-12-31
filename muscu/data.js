@@ -59,16 +59,43 @@ abdom|Abdos machine|Abdos|machine|5|12|20|60|Souffle en montant.
 releve|Relevés de jambes|Abdos|corps|2.5|8|15|75|Monte le bassin, pas seulement les genoux.
 `.trim().split('\n').map(l => {
   const [id, nom, muscle, type, pas, min, max, repos, conseil] = l.split('|');
-  return [id, { id, nom, muscle, type, pas: +pas, min: +min, max: +max, repos: +repos, conseil }];
+  return [id, { id, nom, muscle, type, pas: +pas, min: +min, max: +max, repos: Math.max(90, +repos), conseil }];
 }));
+// Muscles qui travaillent aussi : une série leur compte pour une demie (méthode « fractionnée », Pelland et al.)
+const AUSSI = { chest: ['Triceps', 'Épaules'], chestinc: ['Triceps', 'Épaules'], dci: ['Triceps', 'Épaules'], dch: ['Triceps', 'Épaules'], dc: ['Triceps', 'Épaules'], dcs: ['Triceps', 'Épaules'], pompes: ['Triceps', 'Épaules'], dips: ['Pecs', 'Épaules'], tirv: ['Biceps'], tirn: ['Biceps'], tirh: ['Biceps'], rowm: ['Biceps'], rowh: ['Biceps'], tract: ['Biceps'], epm: ['Triceps'], eph: ['Triceps'], face: ['Dos'] };
+const ZONE = [11, 18]; // séries fractionnées par muscle et par semaine
+const POURQUOI = {
+  trio: 'Bras au-dessus de la tête, la longue portion du triceps est étirée : le triceps grossit plus qu’avec les coudes le long du corps.',
+  curli: 'Travaille surtout le haut du biceps. Le pupitre fait le bas : garde les deux.',
+  curlm: 'Travaille surtout le bas du biceps. Le curl incliné fait le haut : garde les deux.',
+  latp: 'Poulie ou haltères donnent le même résultat : prends ce qui est libre.',
+  lath: 'Haltères ou poulie donnent le même résultat : prends ce qui est libre.',
+};
 
-/* ---------- Les séances. Pecs, dos, biceps et triceps reviennent deux fois en trois séances. ---------- */
+/* ---------- Les séances. Trois par semaine donnent 12 à 17 séries par muscle du haut, jamais plus de 11 par muscle dans une séance. ---------- */
 const SEANCES = {
-  A: { nom: 'Pecs et triceps', court: 'PECS TRICEPS', liste: [['chest', 3], ['dci', 3], ['butterfly', 3], ['tric', 3], ['trio', 3]] },
-  B: { nom: 'Dos et biceps', court: 'DOS BICEPS', liste: [['tirv', 3], ['tirh', 3], ['rowm', 3], ['pullo', 2], ['curli', 3], ['marteau', 2]] },
-  C: { nom: 'Épaules et rappel', court: 'ÉPAULES', liste: [['epm', 3], ['lath', 3], ['oism', 3], ['chestinc', 2], ['tirn', 2], ['curlm', 2], ['trim', 2]] },
+  A: { nom: 'Pecs et triceps', court: 'PECS TRICEPS', liste: [['dci', 3], ['chest', 3], ['vis', 3], ['trio', 3], ['tric', 2], ['latp', 3]] },
+  B: { nom: 'Dos et biceps', court: 'DOS BICEPS', liste: [['tirv', 3], ['rowm', 3], ['tirh', 3], ['curli', 3], ['curlm', 3], ['oism', 3]] },
+  C: { nom: 'Épaules et rappel', court: 'ÉPAULES', liste: [['epm', 3], ['tirn', 3], ['chestinc', 3], ['lath', 3], ['marteau', 2], ['trio', 2]] },
   D: { nom: 'Jambes et abdos', court: 'JAMBES ABDOS', liste: [['presse', 3], ['legcurl', 3], ['legext', 3], ['mollet', 3], ['crunch', 3]] },
 };
+// Un peu de jambes à la fin de chaque séance du haut, quand l'option est cochée
+const JAMBES = { A: [['presse', 3], ['legcurl', 3]], B: [['legext', 3], ['mollet', 3]], C: [['hip', 3], ['legcurl', 3]], D: [] };
+
+/* ---------- La méthode et ses sources ---------- */
+const METHODE = [
+  ['11 à 18 séries par muscle et par semaine', 'Plus de séries donne plus de muscle, mais chaque série ajoutée rapporte de moins en moins. 4 suffisent pour un effet visible. Tes trois séances donnent 12 à 17 séries par muscle du haut. Un exercice qui aide un muscle sans le viser compte pour une demi-série.', 'Solide', 'Pelland et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-025-02344-w'],
+  ['Pas plus de 11 séries par muscle dans une séance', 'Au-delà, le gain ne se voit plus. C’est pour ça que pecs, dos et bras reviennent dans la séance épaules.', 'Probable', 'Remmert et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-026-02590-6'],
+  ['Près de l’échec, sans y aller à chaque série', 'Plus tu t’approches de l’échec, plus le muscle grossit. La zone utile va de 0 à 5 répétitions de l’échec. Tu vas donc à l’échec sur la dernière série, et tu gardes 1 répétition sur les autres pour rester fort jusqu’au bout.', 'Probable', 'Robinson et al., 2024', 'https://www.fau.edu/newsdesk/articles/muscle-growth-strength-study'],
+  ['90 secondes à 2 minutes de repos', 'Moins de 60 secondes fait un peu moins de muscle. Au-delà de 90 secondes, pas de différence visible. Le chronomètre est réglé là-dessus.', 'Probable', 'Singer et al., 2024', 'https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2024.1429789/full'],
+  ['Charge légère ou lourde, au choix', 'Le muscle grossit autant, si la série est difficile. L’important est d’ajouter une répétition ou du poids avec le temps : l’application te dit quand.', 'Solide', 'Schoenfeld et al., 2017', 'https://pubmed.ncbi.nlm.nih.gov/28834797/'],
+  ['Des exercices choisis pour le muscle étiré', 'Triceps au-dessus de la tête : plus de muscle que coudes en bas. Curl incliné et pupitre : chacun développe une partie du biceps. Ce sont des études isolées.', 'À confirmer', 'Maeo et al., 2022', 'https://pubmed.ncbi.nlm.nih.gov/35819335/'],
+  ['Un petit surplus de calories', '10 % au-dessus de tes besoins, pour prendre 0,25 à 0,5 % de ton poids par semaine. Manger beaucoup plus ajoute surtout du gras. L’application compare avec tes pesées et propose de corriger.', 'Probable', 'Iraki et al., 2019 ; Helms et al., 2023', 'https://www.mdpi.com/2075-4663/7/7/154'],
+  ['1,8 g de protéines par kilo et par jour', 'Le gain plafonne vers 1,6 g par kilo en moyenne. 1,8 laisse une marge. Vise au moins 0,4 g par kilo à chaque repas, sur quatre repas.', 'Solide', 'Morton et al., 2018', 'https://pubmed.ncbi.nlm.nih.gov/28698222/'],
+  ['Créatine, 3 g par jour, si tu veux', 'C’est le complément le mieux étudié pour la force et la masse maigre. Il n’est pas obligatoire. Demande à ton médecin si tu as un souci aux reins ou un traitement. Coche-la dans les réglages pour la suivre.', 'Solide', 'ISSN, 2017', 'https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0173-z'],
+  ['Dormir au moins 7 heures', 'Une nuit blanche a fait baisser la fabrication de muscle de 18 % chez 13 jeunes adultes. L’effet d’une nuit courte est moins connu.', 'À confirmer', 'Lamon et al., 2021', 'https://pubmed.ncbi.nlm.nih.gov/33400856/'],
+  ['Ton ancien niveau revient vite', 'Dans une étude, 5 semaines ont suffi pour retrouver le niveau d’avant une pause de 10 semaines. Ta pause est plus longue, donc compte un peu plus.', 'Probable', 'Halonen et al., 2024', 'https://pubmed.ncbi.nlm.nih.gov/39364857/'],
+];
 
 /* ---------- Clubs de Metz : adresses et horaires du site basic-fit.com ---------- */
 const CLUBS = {
@@ -179,6 +206,15 @@ sushi|Sushis|150|6|27|2|x|30|pièce
 soda|Soda|42|0|10.5|0|x|330|canette
 biere|Bière|43|0.4|3.5|0|x|250|verre
 cafe|Café sans sucre|2|0.1|0.3|0|x|100|tasse
+vblanche|Viande blanche, cuite|160|29|0|4.9|x|120|part
+vrouge|Viande rouge, cuite|195|27|0|9.7|x|120|part
+poissoncuit|Poisson, cuit|115|22|0|3|x|130|part
+platsauce|Viande en sauce|170|17|5|9|x|180|part
+puree|Purée de pommes de terre|95|2|14|3.4|x|200|part
+legumescuits|Légumes cuits assaisonnés|50|2|5|2.4|x|150|part
+crudites|Crudités avec vinaigrette|75|1|4|6|x|100|part
+fromage|Fromage|350|23|1|28|x|30|part
+dessert|Dessert sucré|250|4|38|9|x|100|part
 `.trim().split('\n').map(l => {
   const [id, nom, k, p, g, l2, cat, u, un] = l.split('|');
   return [id, { id, nom, k: +k, p: +p, g: +g, l: +l2, cat, u: +u, un }];
@@ -186,6 +222,15 @@ cafe|Café sans sucre|2|0.1|0.3|0|x|100|tasse
 
 /* ---------- Recettes pour une personne ---------- */
 const CRENEAUX = { petit: 'Petit-déjeuner', dej: 'Déjeuner', col: 'Collation', diner: 'Dîner' };
+// Repas pris au travail : on compose l'assiette sans balance. [aliment, petite, normale, grande portion en g]
+const ASSIETTE = [
+  ['Viande ou poisson', [['vblanche', 'Blanche'], ['vrouge', 'Rouge'], ['poissoncuit', 'Poisson'], ['platsauce', 'Sauce'], ['oeuf', 'Œufs']], [80, 120, 180], 2],
+  ['Féculents', [['rizcuit', 'Riz'], ['patescuites', 'Pâtes'], ['puree', 'Purée'], ['frites', 'Frites'], ['lentilles', 'Lentilles']], [100, 180, 280], 2],
+  ['Légumes', [['legumescuits', 'Cuits'], ['crudites', 'Crudités']], [80, 150, 250], 2],
+  ['Pain', [['baguette', 'Baguette'], ['paincomp', 'Complet']], [30, 50, 80], 0],
+  ['Fin de repas', [['yaourt', 'Yaourt'], ['pomme', 'Fruit'], ['fromage', 'Fromage'], ['dessert', 'Dessert']], [30, 125, 180], 0],
+];
+const SAC = ['bananeskyr', 'sandwich', 'oeufsdurs', 'smoothie']; // collations qui se transportent
 const PARTS = { petit: 0.23, dej: 0.32, col: 0.13, diner: 0.32 };
 const R = (id, nom, cr, min, outil, ing, etapes, note) => ({ id, nom, cr, min, outil, ing, etapes, note });
 const RECETTES = Object.fromEntries([
