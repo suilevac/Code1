@@ -323,3 +323,94 @@ const RECETTES = Object.fromEntries([
   R('oeufsdurs', 'Œufs durs et clémentines', ['col'], 10, '', [['oeuf', 110], ['clementine', 120]], ['Cuis les œufs 9 minutes, passe-les sous l’eau froide.'], 'Cuis-en six le dimanche.'),
   R('cottagepain', 'Cottage cheese sur pain complet', ['col'], 2, '', [['cottage', 150], ['paincomp', 40], ['tomate', 60]], ['Étale le cottage, ajoute la tomate et du poivre.']),
 ].map(r => [r.id, r]));
+
+/* ---------- Courses ---------- */
+const MAGASINS = { lidl: { nom: 'Lidl, Allemagne', court: 'Lidl', de: true }, inter: { nom: 'Intermarché', court: 'Intermarché' }, aldi: { nom: 'Aldi', court: 'Aldi' } };
+// Dans l'ordre où on les croise le plus souvent : le froid à la fin
+const RAYONS = { l: ['Fruits et légumes', 'Obst und Gemüse'], p: ['Pain', 'Brot'], s: ['Épicerie', 'Lebensmittel'], v: ['Viande et poisson', 'Fleisch und Fisch'], d: ['Frais et œufs', 'Milchprodukte und Eier'], c: ['Surgelés', 'Tiefkühl'] };
+// id | nom en magasin | nom allemand | rayon | paquet courant en g (Allemagne/France), 0 = à la pièce | contenant
+const ACHATS = Object.fromEntries(`
+poulet|Filets de poulet|Hähnchenbrustfilet|v|600/500|barquette
+cuisse|Hauts de cuisse de poulet|Hähnchen-Oberschenkel|v|500|barquette
+dinde|Escalopes de dinde|Putenschnitzel|v|500/400|barquette
+steak5|Steak haché 5 %|Rinderhack light, ou Tatar|v|400/500|barquette
+steak15|Steak haché 15 %|Rinderhackfleisch|v|500|barquette
+boeuf|Rumsteck|Rinder-Hüftsteak|v|300|barquette
+porc|Filet mignon de porc|Schweinefilet|v|500|pièce
+agneau|Gigot d’agneau|Lammkeule|v|600|pièce
+merguez|Merguez|Merguez|v|330|barquette
+jambon|Jambon blanc|Kochschinken|v|200/160|paquet
+blancdinde|Blanc de dinde en tranches|Putenbrust, geschnitten|v|150|paquet
+oeuf|Œufs|Eier|d|550/660|boîte
+saumon|Pavés de saumon|Lachsfilet|v|250|paquet
+cabillaud|Dos de cabillaud|Kabeljaufilet|c|400|paquet
+thon|Thon au naturel|Thunfisch in eigenem Saft|s|110|boîte
+crevettes|Crevettes cuites|Garnelen, gekocht|v|200|paquet
+sardines|Sardines à l’huile|Sardinen in Öl|s|90|boîte
+tofu|Tofu nature|Tofu natur|d|400/250|paquet
+riz|Riz basmati|Basmatireis|s|1000|paquet
+pates|Pâtes|Nudeln|s|500|paquet
+patescomp|Pâtes complètes|Vollkornnudeln|s|500|paquet
+semoule|Semoule|Couscous|s|500|paquet
+quinoa|Quinoa|Quinoa|s|500|paquet
+pdt|Pommes de terre|Kartoffeln|l|1500|filet
+patate|Patates douces|Süßkartoffeln|l|0|
+paincomp|Pain complet|Vollkornbrot|p|500|pain
+baguette|Baguette|Baguette|p|250|baguette
+avoine|Flocons d’avoine|Haferflocken|s|500|paquet
+tortilla|Wraps|Weizen-Wraps|p|360|paquet
+lentilles|Lentilles en boîte|Linsen, Dose|s|250|boîte
+poischiches|Pois chiches en boîte|Kichererbsen, Dose|s|250|boîte
+hrouges|Haricots rouges en boîte|Kidneybohnen, Dose|s|250|boîte
+hblancs|Haricots blancs en boîte|Weiße Bohnen, Dose|s|250|boîte
+brocoli|Brocoli|Brokkoli|l|500|pièce
+hverts|Haricots verts|Grüne Bohnen|c|750|sachet
+champi|Champignons de Paris|Champignons|l|400/250|barquette
+courgette|Courgettes|Zucchini|l|0|
+tomate|Tomates|Tomaten|l|0|
+carotte|Carottes|Karotten, ou Möhren|l|1000|sachet
+poivron|Poivrons|Paprika|l|0|
+epinards|Épinards en branches|Blattspinat|c|500|sachet
+choufleur|Chou-fleur|Blumenkohl|l|800|pièce
+aubergine|Aubergines|Auberginen|l|0|
+oignon|Oignons|Zwiebeln|l|1000|filet
+salade|Salade verte|Kopfsalat|l|250|pièce
+concombre|Concombre|Salatgurke|l|400|pièce
+petitspois|Petits pois|Erbsen|c|750|sachet
+mais|Maïs en boîte|Mais, Dose|s|285|boîte
+avocat|Avocats|Avocado|l|0|
+skyr|Skyr nature|Skyr natur|d|500|pot
+fblanc|Fromage blanc 0 %|Speisequark, Magerstufe|d|500|pot
+yaourt|Yaourt nature|Naturjoghurt|d|500|pot
+lait|Lait demi-écrémé|Fettarme Milch|d|1000|brique
+cottage|Cottage cheese|Körniger Frischkäse|d|200|pot
+mozza|Mozzarella|Mozzarella|d|125|boule
+emmental|Emmental râpé|Geriebener Emmentaler|d|200|sachet
+feta|Feta|Feta|d|200|paquet
+parmesan|Parmesan|Parmesan|d|150|paquet
+creme|Crème légère 15 %|Kochsahne 15 %|d|200|brique
+banane|Bananes|Bananen|l|0|
+pomme|Pommes|Äpfel|l|0|
+orange|Oranges|Orangen|l|0|
+clementine|Clémentines|Clementinen|l|1000|filet
+kiwi|Kiwis|Kiwis|l|0|
+frouges|Fruits rouges surgelés|Beerenmischung|c|500|sachet
+mangue|Mangue|Mango|l|350|pièce
+raisin|Raisin|Trauben|l|500|barquette
+huile|Huile d’olive|Olivenöl|s|500|bouteille
+beurre|Beurre|Butter|d|250|plaquette
+pcacahuete|Beurre de cacahuète|Erdnussbutter|s|350|pot
+amandes|Amandes|Mandeln|s|200|sachet
+noix|Noix|Walnüsse|s|200|sachet
+houmous|Houmous|Hummus|d|200|pot
+choco|Chocolat noir 70 %|Zartbitterschokolade 70 %|s|100|tablette
+miel|Miel|Honig|s|500|pot
+stomate|Sauce tomate|Passierte Tomaten|s|500|brique
+soja|Sauce soja|Sojasauce|s|150|bouteille
+moutarde|Moutarde|Senf|s|200|pot
+ketchup|Ketchup|Ketchup|s|500|bouteille
+whey|Protéine en poudre|Proteinpulver, ou Whey|s|500|sachet
+`.trim().split('\n').map(l => { const [id, fr, de, rayon, p, boite] = l.split('|'), [a, b] = p.split('/'); return [id, { fr, de, rayon, pde: +a, pfr: +(b ?? a), boite }]; }));
+const CONSEIL_DE = { steak5: 'Le « Rinderhackfleisch » normal a jusqu’à 20 % de gras. Prends le « light » pour en avoir moins, ou le « Tatar », à 6 % au plus.', fblanc: 'Le « Magerquark » remplace le fromage blanc. Il est plus épais : ajoute un peu de lait.', creme: 'Cherche « Kochsahne » avec 15 % Fett. La « Schlagsahne » en a 30.', semoule: 'En Allemagne, la semoule de couscous s’appelle « Couscous ». Le « Grieß » est autre chose.' };
+// Achetés une fois, ils durent longtemps
+const FONDS = { sel: ['Sel', 'Salz'], poivre: ['Poivre', 'Pfeffer'], paprika: ['Paprika en poudre', 'Paprika edelsüß'], cumin: ['Cumin', 'Kreuzkümmel'], ail: ['Ail en poudre', 'Knoblauchpulver'], cannelle: ['Cannelle', 'Zimt'], vinaigre: ['Vinaigre', 'Essig'], citron: ['Jus de citron', 'Zitronensaft'] };

@@ -142,3 +142,8 @@ dialog header{position:sticky;top:0;background:var(--bg);z-index:2;display:flex;
 button.ex{width:100%;text-align:left;background:none;color:inherit;border-color:color-mix(in srgb,currentColor 25%,transparent)}
 .etape{align-items:start!important}.etape>button{flex:none}.etape>.n{min-width:18px}
 dialog #chrono{bottom:0;position:sticky}
+
+/* Courses */
+.course .c{align-items:center}.course.pris .f1{opacity:.55}.course.pris b{text-decoration:line-through}.course>button{min-width:48px;padding-inline:8px;text-decoration:none}
+.allemand{font-size:28px;line-height:1.15;font-weight:800;font-stretch:112%;overflow-wrap:anywhere}
+@media(max-width:480px){nav button{font-size:12px}nav svg{width:24px;height:24px}}
