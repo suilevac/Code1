@@ -91,6 +91,7 @@ async function brancher() {
 let lance = false;
 function auDemarrage() { // une fois, quand toutes les données sont là
   if (lance || !base.pret) return; lance = true; consommer();
+  for (const [id, x] of Object.entries(D.seances)) if (x.statut === 'encours' && x.date < auj() && !x.exos.some(y => y.series.length)) garder('seances', id, null); // séance ouverte par erreur, rien de noté
   if (cible() && (!menus().jours[depart()] || menus().sig !== signature())) genererMenus();
   let report = ''; try { report = localStorage.getItem('muscu-pesee'); } catch { /* pas de stockage */ }
   const der = Object.values(D.jours).filter(j => j.poids).map(j => j.date).sort().at(-1);
@@ -99,7 +100,7 @@ function auDemarrage() { // une fois, quand toutes les données sont là
 const pretOuDire = () => base.pret || (toast('Tes données arrivent encore, réessaie dans un instant.'), false);
 
 /* ================= Réglages ================= */
-const DEFAUT = { taille: null, poids: null, age: null, sexe: '', objectif: 'masse', travail: { dej: [1, 2, 4, 5], diner: [4] }, creatine: false, whey: false, ajust: 0, ajustDate: '', club: 'serpenoise', plan: { 2: '16:00', 4: '16:00', 6: '09:00' }, jambes: false, debut: '', douce: true, barre: 20, gouts: {}, exos: [], prog: {}, aliments: [] };
+const DEFAUT = { taille: null, poids: null, age: null, sexe: '', objectif: 'masse', travail: { dej: [1, 2, 4, 5], diner: [4] }, creatine: false, whey: false, ajust: 0, ajustDate: '', club: 'serpenoise', plan: { 2: '16:00', 4: '16:00', 6: '09:00' }, jambes: false, debut: '', fragile: '', douce: true, barre: 20, gouts: {}, exos: [], prog: {}, aliments: [] };
 const P = () => ({ ...DEFAUT, ...(D.reglages.profil || {}) });
 const depart = () => P().debut > auj() ? P().debut : auj(); // premier jour des menus et des séances
 const majP = o => { if (!pretOuDire()) return false; garder('reglages', 'profil', { ...P(), ...o }); return true; };
@@ -130,7 +131,8 @@ function volumes(exos, compte = x => travail(x).length) { // séries fractionné
   const o = Object.fromEntries(MUSCLES.map(m => [m, 0]));
   for (const x of exos) { const n = compte(x); const m = exo(x.e).muscle; if (m in o) o[m] += n; for (const a of AUSSI[x.e] || []) o[a] += n / 2; } return o;
 }
-const duree = l => Math.round((10 * 60 + somme(l, x => 150 + x.s * (45 + exo(x.e).repos))) / 300) * 5;
+const duree = l => Math.round((12 * 60 + somme(l, x => 240 + x.s * (40 + exo(x.e).repos))) / 300) * 5; // 12 min d'échauffement, puis changement de machine et montée en charge à chaque exercice
+const trapeze = () => P().fragile === 'trapeze';
 function indiceForce() { // évolution moyenne de la force sur tous les exercices, base 100 à la première séance
   const f = finies(), vu = {}, tous = new Set(f.flatMap(s => s.exos.map(x => x.e))).size; let l = 0; const pts = [];
   for (const s of f) { for (const x of s.exos) { const m = mieux(x.e, travail(x)); if (!m) continue; const v = force(x.e, m); if (vu[x.e] && v > 0) l += Math.log(v / vu[x.e]) / tous; if (v > 0) vu[x.e] = v; } const y = Math.exp(l) * 100; if (pts.at(-1)?.x === s.date) pts.at(-1).y = y; else pts.push({ x: s.date, y }); }
@@ -374,8 +376,8 @@ function seance() {
     return `<div class="w titre"><h1>Quelle séance ?</h1></div><section class="w"><p>${r.texte}</p><p class="s d">Fais les trois dans l’ordre, sur la semaine : c’est l’ensemble qui donne assez de séries à chaque muscle.</p>${['A', 'B', 'C', 'D'].map(k => { const l = progJour(k); return `<article class="bloc pile s${k}"${k === t ? ' style="background:var(--c);color:var(--on)"' : ''}><div class="row sb"><h2>${SEANCES[k].nom}</h2>${k === t ? '<b class="s">La prochaine</b>' : k === 'D' ? '<span class="s d">En plus, si tu veux</span>' : ''}</div><details${k === t ? ' open' : ''}><summary>${pl(l.length, 'exercice')}</summary><div>${l.map(x => `<button class="li ex" data-a="feuille:machine:${esc(x.e)}">${geste(x.e, 'fixe')}<span class="f1"><b>${esc(exo(x.e).nom)}</b><br><span class="s">${pl(Math.min(x.s, r.max || 9), 'série')}</span></span></button>`).join('')}</div></details><p class="s">Environ ${nf(duree(l.map(x => ({ ...x, s: Math.min(x.s, r.max || 9) }))), 0)} minutes, échauffement compris.</p><div class="row"><button ${k === t ? 'style="background:var(--on);color:var(--c)"' : 'class="p"'} data-a="demarrer:${k}">Commencer</button><button class="g" data-a="feuille:prog:${k}">Modifier la liste</button></div></article>`; }).join('')}</section>`;
   }
   const fait = somme(a.exos, x => travail(x).length), prevu = somme(a.exos, x => x.s);
-  return `<div class="s${a.type}"><div class="hero"><div class="w" style="gap:8px"><div class="row sb nw"><h1 style="font-size:32px">${SEANCES[a.type].nom}</h1><button class="p" data-a="feuille:fin">Terminer</button></div><p>${pl(fait, 'série')} sur ${prevu}. Commencée à ${esc(a.heure)}.</p></div></div>
-<section class="w"><p class="s">${reprise().texte}${fait ? '' : ' Commence par 8 à 10 minutes de rameur ou d’elliptique.'}</p><div>${a.exos.map((x, i) => carte(a, x, i)).join('')}</div>
+  return `<div class="s${a.type}"><div class="hero"><div class="w" style="gap:8px"><div class="row sb nw"><h1 style="font-size:32px">${SEANCES[a.type].nom}</h1><button class="p" data-a="feuille:fin">Terminer</button></div><p>${pl(fait, 'série')} sur ${prevu}. Commencée à ${esc(a.heure)}, fin vers ${new Date(a.debut + duree(a.exos) * 6e4).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.</p></div></div>
+<section class="w"><p class="s">${reprise().texte}</p>${Date.now() - a.debut > 100 * 6e4 && Date.now() - a.debut < 6 * 36e5 ? '<div class="bloc"><b>Tu approches des 2 heures.</b> Finis l’exercice en cours, puis termine la séance.</div>' : ''}<div class="row">${fait ? '' : '<button class="p f1" data-a="feuille:chauffe">Échauffement, 10 minutes</button>'}${trapeze() ? '<button data-a="feuille:pique">Ça pique au trapèze</button>' : ''}</div><div>${a.exos.map((x, i) => carte(a, x, i)).join('')}</div>
 <div class="row"><button data-a="feuille:choix:ajout">Ajouter un exercice</button><button class="g" data-a="feuille:abandon">Supprimer la séance</button></div></section></div>`;
 }
 function saisieDe(a, x, i) {
@@ -390,7 +392,7 @@ function carte(a, x, i) {
   const h = histo(x.e, a.id), d = h.at(-1), o = objectif(x.e, a.id), v = saisieDe(a, x, i), kg = num(v.kg), m = montee(x.e, n ? 0 : num(o.kg) || kg), faitsE = x.series.filter(s => s.t === 'E').length;
   return `<div class="exo">${tete}<div class="bloc pile" style="margin-bottom:12px">
 ${GESTES[x.e] ? `<button class="voir" data-a="feuille:machine:${esc(x.e)}">${geste(x.e)}<span><b>Voir le geste</b><br><span class="s">${GESTES[x.e][1]}</span></span></button>` : ''}
-<div class="pile" style="gap:6px"><p><b>${o.texte}</b></p>${d ? `<p class="s d">Dernière fois, ${ecart(d.date, a.date) === 7 ? 'la semaine dernière' : 'le ' + dcourt(d.date)} :</p><div class="puces">${d.series.map(s => `<span class="puce">${txt(x.e, s)}${s.echec ? ' ✕' : ''}</span>`).join('')}</div>` : ''}<p class="s d">${esc(e.conseil)}${POURQUOI[x.e] ? ' ' + POURQUOI[x.e] : ''}</p></div>
+<div class="pile" style="gap:6px"><p><b>${o.texte}</b></p>${d ? `<p class="s d">Dernière fois, ${ecart(d.date, a.date) === 7 ? 'la semaine dernière' : 'le ' + dcourt(d.date)} :</p><div class="puces">${d.series.map(s => `<span class="puce">${txt(x.e, s)}${s.echec ? ' ✕' : ''}</span>`).join('')}</div>` : ''}<p class="s d">${esc(e.conseil)}${POURQUOI[x.e] ? ' ' + POURQUOI[x.e] : ''}</p>${trapeze() && (e.muscle === 'Épaules' || LEVE.includes(x.e)) ? `<p><b>Trapèze :</b> ${LEVE.includes(x.e) ? 'les bras sont levés, vas-y doucement et garde 2 répétitions.' : 'la série s’arrête dès que l’épaule monte vers l’oreille, même si le bras peut encore.'}</p>` : ''}</div>
 ${h.length > 1 ? courbe(h.slice(-8).map(z => { const b = mieux(x.e, z.series); return { x: z.date, y: corps(x.e) ? b.r : b.kg, t: txt(x.e, b) }; }), corps(x.e) ? 'rép.' : 'kg', 2) : ''}
 ${m.length && !faitsE ? `<div class="row"><span class="s f1">Montée conseillée : ${m.map(s => `${nf(s.kg, 2)} × ${s.r}`).join(', ')}</span><button data-a="montee:${i}">C’est fait</button></div>` : ''}
 ${x.series.length ? `<div class="puces">${x.series.map((s, j) => `<button class="puce${s.t === 'E' ? ' e' : ''}" data-a="feuille:serie:${a.id}:${i}:${j}" aria-label="Modifier ${txt(x.e, s)}">${s.t === 'E' ? 'Éch. ' : ''}${txt(x.e, s)}${s.echec ? ' ✕' : ''}</button>`).join('')}</div>` : ''}
@@ -603,6 +605,7 @@ ${c ? `<p class="s d">Objectif actuel : ${nf(c.k, 0)} kcal, ${c.p} g de protéin
 ${[['dej', 'Je déjeune au travail'], ['diner', 'Je dîne au travail']].map(([cr, n]) => `<div class="pile" style="gap:6px"><b class="s">${n}</b><div class="seg" role="group" aria-label="${n}">${[1, 2, 3, 4, 5, 6, 0].map(j => `<button data-a="trav:${cr}:${j}" aria-pressed="${(f.travail ?? p.travail)[cr].includes(j)}" style="padding-inline:4px">${['di', 'lu', 'ma', 'me', 'je', 've', 'sa'][j]}</button>`).join('')}</div></div>`).join('')}<p class="s d">Pendant les vacances scolaires, les menus prévoient tous les repas à la maison.</p>
 <label class="c"><input type="checkbox" id="f-creatine" data-f="creatine"${(f.creatine ?? p.creatine) ? ' checked' : ''}><span>Je prends de la créatine</span></label>
 <label class="c"><input type="checkbox" id="f-douce" data-f="douce"${(f.douce ?? p.douce) ? ' checked' : ''}><span>Reprise douce : 6 séances sans aller à l’échec</span></label>
+<label class="c"><input type="checkbox" id="f-trap" data-f="trap"${(f.trap ?? trapeze()) ? ' checked' : ''}><span>Trapèze sensible : rappels pendant les exercices</span></label>
 <label class="c"><input type="checkbox" id="f-jambes" data-f="jambes"${(f.jambes ?? p.jambes) ? ' checked' : ''}><span>Un peu de jambes à la fin de chaque séance (2 exercices)</span></label>
 <label>Poids de la barre en kg<input id="f-barre" data-f="barre" inputmode="decimal" value="${v('barre')}"></label>
 <button class="p xl" data-a="sauverreglages">Enregistrer</button><button data-a="copierdonnees">Copier toutes mes données</button>`];
@@ -614,7 +617,7 @@ ${[['dej', 'Je déjeune au travail'], ['diner', 'Je dîne au travail']].map(([cr
   choix(i) {
     const a = active(); if (!a) return ['', ''];
     const x = i === 'ajout' ? null : a.exos[i], m = S.f.m || (x ? exo(x.e).muscle : 'Pecs'), pris = a.exos.map(y => y.e);
-    return [x ? 'Remplacer par' : 'Ajouter un exercice', `<div class="seg">${MUSCLES.map(k => `<button data-a="fm:${k}" aria-pressed="${k === m}">${k}</button>`).join('')}</div><div>${tousExos().filter(e => e.muscle === m && !pris.includes(e.id)).map(e => { const d = histo(e.id).at(-1); return `<button class="li" data-a="choisir:${i}:${esc(e.id)}">${geste(e.id, 'fixe')}<span class="f1"><b>${esc(e.nom)}</b><br><span class="s d">${TYPES[e.type].nom}${d ? `, dernière fois ${txt(e.id, mieux(e.id, d.series))}` : ''}</span></span></button>`; }).join('')}</div>
+    return [x ? 'Remplacer par' : 'Ajouter un exercice', `<div class="seg">${MUSCLES.map(k => `<button data-a="fm:${k}" aria-pressed="${k === m}">${k}</button>`).join('')}</div><div>${tousExos().filter(e => e.muscle === m && !pris.includes(e.id)).sort((p, q) => (p.type === 'poulie') - (q.type === 'poulie')).map(e => { const d = histo(e.id).at(-1); return `<button class="li" data-a="choisir:${i}:${esc(e.id)}">${geste(e.id, 'fixe')}<span class="f1"><b>${esc(e.nom)}</b><br><span class="s d">${TYPES[e.type].nom}${trapeze() && LEVE.includes(e.id) ? ', bras levés' : ''}${d ? `, dernière fois ${txt(e.id, mieux(e.id, d.series))}` : ''}</span></span></button>`; }).join('')}</div>
 <details${S.f.nouveau ? ' open' : ''}><summary>Créer une machine qui n’est pas dans la liste</summary><div class="pile"><label>Nom<input id="f-nom" data-f="nom" value="${esc(S.f.nom || '')}"></label><div class="saisie"><label>Type<select id="f-type" data-f="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}"${S.f.type === k ? ' selected' : ''}>${t.nom}</option>`).join('')}</select></label><label>Écart entre deux poids<input id="f-pas" data-f="pas" inputmode="decimal" value="${esc(S.f.pas ?? 5)}"></label></div><button class="p" data-a="creerexo:${i}:${m}">Créer pour ${m.toLowerCase()}</button></div></details>`];
   },
   serie(sid, i, j) {
@@ -644,6 +647,8 @@ ${change ? `<label class="c"><input type="checkbox" id="f-garde" data-f="garde"$
     const p = planSemaine(lundi(d)), f = S.f, fait = finies().find(s => s.date === d);
     return [maj(dlong(d)), `${fait ? `<p>Séance faite : ${SEANCES[fait.type].nom}.</p><button data-a="feuille:detail:${fait.id}">La voir</button>` : `<label>Heure<input type="time" id="f-h" data-f="h" value="${f.h ?? p[d] ?? (jd(d).getDay() % 6 ? '16:00' : '09:00')}"></label><button class="p xl" data-a="jourplan:oui:${d}">${p[d] ? 'Changer l’heure' : 'J’y vais ce jour-là'}</button>${p[d] ? `<button data-a="jourplan:non:${d}">Je ne peux pas y aller</button>` : ''}`}`];
   },
+  chauffe() { return ['Échauffement', `<p>Fais-le à chaque séance, même si tu te sens bien.</p><ol class="pile">${ECHAUFFEMENT.map(([t, x, m], i) => `<li class="row nw etape"><b class="n">${i + 1}</b><span class="f1"><b>${t}</b><br>${x}</span>${m ? `<button data-a="minuteur:${m}" aria-label="Lancer un minuteur de ${m} minutes">${m} min</button>` : ''}</li>`).join('')}</ol><p>Refais des séries légères avant chaque nouvelle machine.</p><button class="p xl" data-a="fermer">Je suis chaud</button>`]; },
+  pique() { return ['Ça pique au trapèze', `<ol class="pile">${[['Arrête l’exercice', 'Repose la charge. Ne finis pas la série.'], ['Ne force pas dessus', 'Ne teste pas la douleur avec plus lourd.'], ['Change d’exercice', 'Prends-en un où les bras restent bas. Si ça pique encore, termine la séance.']].map(([t, x], i) => `<li class="row nw etape"><b class="n">${i + 1}</b><span class="f1"><b>${t}</b><br>${x}</span></li>`).join('')}</ol><div class="bloc"><b>Vois un médecin ou un kiné</b> si ça revient à deux séances, ou si tu as des fourmis, une perte de force ou une zone endormie dans le bras ou la main.</div><p class="s d">Une douleur dans la poitrine qui part vers le cou ou le bras est une urgence : appelle le 15 ou le 112.</p>`]; },
   machine(id) {
     const e = exo(id), g = GESTES[id], t = ['Installe-toi', 'Fais le geste', 'Reviens']; if (!g) return ['', ''];
     return [esc(e.nom), `${geste(id, 'grand')}<ol class="pile">${g.map((x, i) => `<li class="row nw etape"><b class="n">${i + 1}</b><span><b>${t[i]}</b><br>${x}</span></li>`).join('')}</ol><div class="bloc"><b>À surveiller</b><br>${esc(e.conseil)}</div><p class="s d">Muscle visé : ${e.muscle.toLowerCase()}${AUSSI[id] ? `. Aide aussi : ${AUSSI[id].join(' et ').toLowerCase()}` : ''}. La machine de ton club peut avoir une autre forme, le geste reste le même.</p><p class="s d">Dessin : <a href="https://github.com/everkinetic/data" style="color:inherit">Everkinetic</a> ou adapté, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" style="color:inherit">CC BY-SA 4.0</a></p>`];
@@ -794,6 +799,7 @@ const actions = {
     const f = S.f, o = {}, bornes = { taille: [100, 230], age: [14, 100], barre: [0, 40] };
     for (const k in bornes) if (f[k] !== undefined) { const v = num(f[k]); if (v === null && k !== 'barre') { o[k] = null; continue; } if (v === null || v < bornes[k][0] || v > bornes[k][1]) return toast({ taille: 'Vérifie ta taille en cm.', age: 'Vérifie ton âge.', barre: 'Vérifie le poids de la barre.' }[k]); o[k] = v; }
     for (const k of ['sexe', 'objectif', 'douce', 'jambes', 'creatine', 'travail']) if (f[k] !== undefined) o[k] = f[k];
+    if (f.trap !== undefined) o.fragile = f.trap ? 'trapeze' : '';
     if (f.poids !== undefined) { const v = num(f.poids); if (!v || v < 30 || v > 250) return toast('Vérifie ton poids en kg.'); o.poids = v; if (!majJour(auj(), { poids: v })) return; }
     if (majP(o)) { fermer(); toast('Réglages enregistrés'); }
   },

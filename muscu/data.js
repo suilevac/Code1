@@ -20,7 +20,7 @@ dcs|Développé couché barre guidée|Pecs|smith|2.5|8|12|120|Règle les butées
 butterfly|Butterfly (pec deck)|Pecs|machine|5|10|15|90|Garde les coudes souples. Marque une seconde bras fermés.
 vis|Écarté à la poulie vis-à-vis|Pecs|poulie|2.5|12|15|75|Un pas en avant, buste fixe. Ramène les mains comme pour serrer un arbre.
 pompes|Pompes|Pecs|corps|2.5|8|20|90|Utile si toutes les machines sont prises.
-tirv|Tirage vertical, prise large|Dos|poulie|5|8|12|120|Tire avec les coudes, jusqu’au haut de la poitrine.
+tirv|Tirage vertical, prise large|Dos|poulie|5|8|12|120|Tire avec les coudes, jusqu’au haut de la poitrine. En remontant, garde les épaules basses. Ce poste a sa propre machine, ce n’est pas la poulie où tout le monde attend.
 tirn|Tirage vertical, prise neutre|Dos|poulie|5|8|12|120|Poignée en V. Buste presque droit.
 tirh|Tirage horizontal assis|Dos|poulie|5|8|12|120|Garde le dos droit et serre les omoplates à la fin.
 rowm|Rowing machine, poitrine en appui|Dos|machine|5|8|12|120|La poitrine reste collée au coussin.
@@ -29,9 +29,9 @@ pullo|Pull-over à la poulie haute|Dos|poulie|2.5|12|15|75|Bras presque tendus, 
 tract|Tractions|Dos|corps|2.5|4|10|150|Descends jusqu’aux bras tendus.
 epm|Développé épaules machine|Épaules|machine|5|8|12|120|Dos plaqué. Ne verrouille pas les coudes en haut.
 eph|Développé épaules haltères|Épaules|halteres|2|8|12|120|Dossier presque droit. Ne creuse pas le bas du dos.
-latm|Élévations latérales machine|Épaules|machine|2.5|12|20|75|Monte les coudes, pas les mains.
-lath|Élévations latérales haltères|Épaules|halteres|1|12|20|75|Prends léger. Arrête à hauteur d’épaule.
-latp|Élévation latérale à la poulie|Épaules|poulie|1.25|12|20|60|Un bras à la fois, câble derrière le corps.
+latm|Élévations latérales machine|Épaules|machine|2.5|12|20|75|Monte les coudes, pas les mains. Épaules loin des oreilles, arrête juste sous la hauteur d’épaule.
+lath|Élévations latérales haltères|Épaules|halteres|1|12|20|75|Prends léger. Bras un peu en avant du corps. Arrête juste sous la hauteur d’épaule.
+latp|Élévation latérale à la poulie|Épaules|poulie|1.25|12|20|60|Un bras à la fois, un peu en avant du corps. Épaule loin de l’oreille, arrête juste sous la hauteur d’épaule.
 oism|Oiseau machine (reverse fly)|Épaules|machine|5|12|20|75|Poitrine contre le dossier, ouvre les bras en arc.
 oish|Oiseau haltères, buste penché|Épaules|halteres|1|12|20|75|Buste presque à l’horizontale.
 face|Face pull à la corde|Épaules|poulie|2.5|12|20|75|Tire la corde vers le visage, coudes hauts.
@@ -115,30 +115,42 @@ const AUSSI = { chest: ['Triceps', 'Épaules'], chestinc: ['Triceps', 'Épaules'
 const ZONE = [11, 18]; // séries fractionnées par muscle et par semaine
 const POURQUOI = {
   trio: 'Bras au-dessus de la tête, la longue portion du triceps est étirée : le triceps grossit plus qu’avec les coudes le long du corps.',
-  curli: 'Travaille surtout le haut du biceps. Le pupitre fait le bas : garde les deux.',
-  curlm: 'Travaille surtout le bas du biceps. Le curl incliné fait le haut : garde les deux.',
+  curli: 'Travaille surtout le haut du biceps.',
+  curlm: 'Travaille surtout le bas du biceps. Le curl incliné fait le haut.',
   latp: 'Poulie ou haltères donnent le même résultat : prends ce qui est libre.',
   lath: 'Haltères ou poulie donnent le même résultat : prends ce qui est libre.',
 };
 
-/* ---------- Les séances. Trois par semaine donnent 12 à 17 séries par muscle du haut, jamais plus de 11 par muscle dans une séance. ---------- */
+/* ---------- Les séances. Trois par semaine donnent 12 à 15 séries par muscle du haut, jamais plus de 11 par muscle dans une séance. ---------- */
 const SEANCES = {
-  A: { nom: 'Pecs et triceps', court: 'PECS TRICEPS', liste: [['dci', 3], ['chest', 3], ['vis', 3], ['trio', 3], ['tric', 2], ['latp', 3]] },
-  B: { nom: 'Dos et biceps', court: 'DOS BICEPS', liste: [['tirv', 3], ['rowm', 3], ['tirh', 3], ['curli', 3], ['curlm', 3], ['oism', 3]] },
-  C: { nom: 'Épaules et rappel', court: 'ÉPAULES', liste: [['epm', 3], ['tirn', 3], ['chestinc', 3], ['lath', 3], ['marteau', 2], ['trio', 2]] },
+  A: { nom: 'Pecs et triceps', court: 'PECS TRICEPS', liste: [['dci', 3], ['chest', 3], ['butterfly', 3], ['tric', 4], ['latp', 3]] },
+  B: { nom: 'Dos et biceps', court: 'DOS BICEPS', liste: [['tirv', 3], ['rowm', 3], ['rowh', 3], ['curli', 3], ['curlp', 3], ['oism', 3]] },
+  C: { nom: 'Épaules et rappel', court: 'ÉPAULES', liste: [['latm', 4], ['chestinc', 3], ['rowm', 3], ['trim', 3], ['marteau', 2]] },
   D: { nom: 'Jambes et abdos', court: 'JAMBES ABDOS', liste: [['presse', 3], ['legcurl', 3], ['legext', 3], ['mollet', 3], ['crunch', 3]] },
 };
 // Un peu de jambes à la fin de chaque séance du haut, quand l'option est cochée
 const JAMBES = { A: [['presse', 3], ['legcurl', 3]], B: [['legext', 3], ['mollet', 3]], C: [['hip', 3], ['legcurl', 3]], D: [] };
 
 /* ---------- La méthode et ses sources ---------- */
+// Exercices où les bras montent au-dessus des épaules : signalés quand le trapèze est sensible
+const LEVE = ['tirv', 'tirn', 'tract', 'epm', 'eph', 'trio', 'pullo', 'face'];
+// Échauffement avant chaque séance du haut, une dizaine de minutes : titre | comment faire | minutes de minuteur
+const ECHAUFFEMENT = [
+  ['Vélo ou elliptique, 5 minutes', 'Doucement. Tu dois pouvoir parler. Évite le rameur, il fait travailler le trapèze.', 5],
+  ['Roule les épaules vers l’arrière, 15 fois', 'Grands cercles lents, bras relâchés.'],
+  ['Lève les bras devant toi, 10 fois', 'Sans poids, et seulement jusqu’où ça ne pique pas.'],
+  ['Pousse le mur, 12 fois', 'Mains au mur, bras tendus. Avance puis recule le buste en faisant glisser les omoplates, sans plier les coudes.'],
+  ['Ouvre les avant-bras, 2 fois 12', 'Coudes collés au corps, pliés à angle droit. Avec un élastique léger, ou sans rien. Épaules basses.'],
+  ['Premier exercice : 3 séries légères', '12 répétitions à 40 % de ta charge, 8 à 60 %, 4 à 80 %. L’application te calcule les kilos dès que tu as noté une charge.'],
+];
 const METHODE = [
-  ['11 à 18 séries par muscle et par semaine', 'Plus de séries donne plus de muscle, mais chaque série ajoutée rapporte de moins en moins. 4 suffisent pour un effet visible. Tes trois séances donnent 12 à 17 séries par muscle du haut. Un exercice qui aide un muscle sans le viser compte pour une demi-série.', 'Solide', 'Pelland et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-025-02344-w'],
-  ['Pas plus de 11 séries par muscle dans une séance', 'Au-delà, le gain ne se voit plus. C’est pour ça que pecs, dos et bras reviennent dans la séance épaules.', 'Probable', 'Remmert et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-026-02590-6'],
+  ['11 à 18 séries par muscle et par semaine', 'Plus de séries donne plus de muscle, mais chaque série ajoutée rapporte de moins en moins. 4 suffisent pour un effet visible. Tes trois séances donnent 12 à 15 séries par muscle du haut. Un exercice qui aide un muscle sans le viser compte pour une demi-série.', 'Solide', 'Pelland et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-025-02344-w'],
+  ['Pas plus de 11 séries par muscle dans une séance', 'Au-delà, le gain ne se voit plus. C’est pour ça que pecs, dos, triceps et biceps reviennent dans la séance épaules.', 'Probable', 'Remmert et al., Sports Medicine', 'https://link.springer.com/article/10.1007/s40279-026-02590-6'],
   ['Près de l’échec, sans y aller à chaque série', 'Plus tu t’approches de l’échec, plus le muscle grossit. La zone utile va de 0 à 5 répétitions de l’échec. Tu vas donc à l’échec sur la dernière série, et tu gardes 1 répétition sur les autres pour rester fort jusqu’au bout.', 'Probable', 'Robinson et al., 2024', 'https://www.fau.edu/newsdesk/articles/muscle-growth-strength-study'],
   ['90 secondes à 2 minutes de repos', 'Moins de 60 secondes fait un peu moins de muscle. Au-delà de 90 secondes, pas de différence visible. Le chronomètre est réglé là-dessus.', 'Probable', 'Singer et al., 2024', 'https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2024.1429789/full'],
   ['Charge légère ou lourde, au choix', 'Le muscle grossit autant, si la série est difficile. L’important est d’ajouter une répétition ou du poids avec le temps : l’application te dit quand.', 'Solide', 'Schoenfeld et al., 2017', 'https://pubmed.ncbi.nlm.nih.gov/28834797/'],
-  ['Des exercices choisis pour le muscle étiré', 'Triceps au-dessus de la tête : plus de muscle que coudes en bas. Curl incliné et pupitre : chacun développe une partie du biceps. Ce sont des études isolées.', 'À confirmer', 'Maeo et al., 2022', 'https://pubmed.ncbi.nlm.nih.gov/35819335/'],
+  ['Aucun exercice au-dessus de la tête', 'Les triceps grossissent plus quand on les travaille bras levés. Mais ce geste charge aussi le trapèze. Le programme choisit donc les triceps coudes au corps, et laisse de côté le développé épaules. Tu peux les remettre avec « Modifier la liste ».', 'À confirmer', 'Maeo et al., 2022', 'https://pubmed.ncbi.nlm.nih.gov/35819335/'],
+  ['Un trapèze sensible se renforce, doucement', 'Dans un essai sur 48 femmes au travail, dix semaines de renforcement ciblé, à vitesse lente ou modérée, ont nettement réduit la douleur du trapèze. Ce n’était pas une blessure de musculation : pour ton cas, l’avis d’un kiné compte plus.', 'À confirmer', 'Andersen et al., 2008', 'https://pubmed.ncbi.nlm.nih.gov/18163419/'],
   ['Un petit surplus de calories', '10 % au-dessus de tes besoins, pour prendre 0,25 à 0,5 % de ton poids par semaine. Manger beaucoup plus ajoute surtout du gras. L’application corrige à chaque pesée.', 'Probable', 'Iraki et al., 2019 ; Helms et al., 2023', 'https://www.mdpi.com/2075-4663/7/7/154'],
   ['1,8 g de protéines par kilo et par jour', 'Le gain plafonne vers 1,6 g par kilo en moyenne. 1,8 laisse une marge. Vise au moins 0,4 g par kilo à chaque repas, sur quatre repas.', 'Solide', 'Morton et al., 2018', 'https://pubmed.ncbi.nlm.nih.gov/28698222/'],
   ['Créatine, 3 g par jour, si tu veux', 'C’est le complément le mieux étudié pour la force et la masse maigre. Il n’est pas obligatoire. Demande à ton médecin si tu as un souci aux reins ou un traitement. Coche-la dans les réglages pour la suivre.', 'Solide', 'ISSN, 2017', 'https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0173-z'],
@@ -311,6 +323,8 @@ const RECETTES = Object.fromEntries([
   R('bolo', 'Pâtes bolognaise', ['dej', 'diner'], 20, '', [['steak5', 135], ['pates', 85], ['stomate', 170], ['oignon', 50], ['carotte', 80], ['huile', 5]], ['Coupe l’oignon et la carotte en petits dés. Cuis-les 5 minutes à la poêle avec l’huile.', 'Ajoute la viande et émiette-la jusqu’à ce qu’elle soit cuite.', 'Verse la sauce tomate, laisse cuire 10 minutes à feu doux.', 'Pendant ce temps, cuis les pâtes le temps écrit sur le paquet, puis égoutte-les et mélange.'], 'Se garde 2 jours au frigo.'),
   R('rizoeuf', 'Riz sauté aux œufs et petits pois', ['dej', 'diner'], 18, '', [['oeuf', 165], ['riz', 80], ['petitspois', 150], ['oignon', 40], ['huile', 8]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Cuis l’oignon et les petits pois 6 minutes à la poêle avec l’huile.', 'Pousse-les sur le côté, casse les œufs dans la poêle et remue 2 minutes.', 'Ajoute le riz et mélange tout.']),
   R('pouletharicots', 'Poulet, haricots verts et pommes de terre', ['dej', 'diner'], 28, 'Air fryer', [['poulet', 165], ['hverts', 200], ['pdt', 320], ['huile', 12]], ['Coupe les pommes de terre en cubes, ajoute l’huile et le sel.', 'Air fryer à 200 °C pendant 10 minutes.', 'Ajoute le poulet en gros cubes, cuis encore 12 minutes. Il doit être blanc à cœur.', 'Pendant ce temps, cuis les haricots verts 8 minutes à l’eau bouillante salée.']),
+  R('fajitas', 'Riz au poulet façon fajitas', ['dej', 'diner'], 20, '', [['poulet', 160], ['poivron', 150], ['oignon', 60], ['riz', 80], ['huile', 8]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Coupe le poulet, le poivron et l’oignon en lamelles. Ajoute l’huile, du paprika, du cumin et du sel.', 'Cuis le tout 12 minutes à la poêle, à feu vif. Le poulet doit être blanc à cœur.', 'Mélange avec le riz.'], 'Inspiré de recettes de musculation vues sur TikTok.'),
+  R('bolskyr', 'Bol poulet et riz, sauce au skyr', ['dej', 'diner'], 18, '', [['poulet', 160], ['riz', 80], ['carotte', 100], ['concombre', 120], ['skyr', 80], ['moutarde', 5], ['huile', 8]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Coupe le poulet en cubes, cuis-le 8 minutes à la poêle avec l’huile et du paprika. Il doit être blanc à cœur.', 'Mélange le skyr, la moutarde, du sel et de l’ail en poudre.', 'Râpe la carotte, coupe le concombre, et mets tout dans un bol. La sauce se met au moment de manger.'], 'Inspiré de recettes de musculation vues sur TikTok.'),
   R('teriyaki', 'Poulet teriyaki, riz et brocoli', ['dej', 'diner'], 18, '', [['poulet', 160], ['brocoli', 200], ['riz', 80], ['soja', 25], ['miel', 12], ['huile', 8]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Coupe le poulet en cubes. Cuis-le 8 minutes à la poêle avec l’huile. Il doit être blanc à cœur.', 'Verse la sauce soja et le miel, remue 2 minutes : la sauce devient brillante.', 'Cuis le brocoli 5 minutes à l’eau bouillante, puis pose tout sur le riz.'], 'Plat d’inspiration japonaise.'),
   R('oyakodon', 'Oyakodon, bol de riz au poulet et à l’œuf', ['dej', 'diner'], 20, '', [['poulet', 120], ['oeuf', 110], ['oignon', 80], ['riz', 85], ['soja', 25], ['miel', 8], ['huile', 5]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Cuis l’oignon en lamelles 4 minutes à la poêle avec l’huile. Ajoute le poulet en petits cubes, 6 minutes.', 'Ajoute la sauce soja, le miel et un demi-verre d’eau.', 'Verse les œufs battus, couvre 3 minutes jusqu’à ce qu’ils soient bien pris. Pose sur le riz.'], 'Plat japonais. Tout se fait dans une seule poêle.'),
   R('soboro', 'Soboro, bol de riz au bœuf haché et petits pois', ['dej', 'diner'], 15, '', [['steak5', 135], ['oeuf', 55], ['petitspois', 120], ['riz', 80], ['soja', 25], ['miel', 10], ['huile', 5]], ['Fais bouillir de l’eau salée. Cuis le riz 11 minutes, puis égoutte-le. Fais la suite pendant ce temps.', 'Cuis la viande à la poêle avec l’huile, en l’émiettant, 5 minutes.', 'Ajoute les petits pois, la sauce soja et le miel, cuis 5 minutes.', 'Casse l’œuf dans la poêle, remue 1 minute, et pose tout sur le riz.'], 'Plat d’inspiration japonaise.'),
