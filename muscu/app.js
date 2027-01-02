@@ -92,7 +92,7 @@ let lance = false;
 function auDemarrage() { // une fois, quand toutes les données sont là
   if (lance || !base.pret) return; lance = true; consommer();
   for (const [id, x] of Object.entries(D.seances)) if (x.statut === 'encours' && x.date < auj() && !x.exos.some(y => y.series.length)) garder('seances', id, null); // séance ouverte par erreur, rien de noté
-  if (cible() && (!menus().jours[depart()] || menus().sig !== signature())) genererMenus();
+  if (cible() && (!menus().jours[depart()] || menus().sig !== signature() && !Object.keys(panier().pris).length)) genererMenus(); // jamais au milieu des courses
   let report = ''; try { report = localStorage.getItem('muscu-pesee'); } catch { /* pas de stockage */ }
   const der = Object.values(D.jours).filter(j => j.poids).map(j => j.date).sort().at(-1);
   if ((!der || ecart(der, auj()) >= 14) && report !== auj() && !active() && !S.feuille) setTimeout(() => { if (S.feuille || editeur() || active()) return; try { localStorage.setItem('muscu-pesee', auj()); } catch { /* pas de stockage */ } ouvrir('pesee'); }, 600); // une seule fois par jour
@@ -220,7 +220,7 @@ const plat = (id, f) => RECETTES[id].ing.map(([a, g]) => ({ a, g: dose(a, g, f) 
 const valPlat = (id, f) => total(plat(id, f).map(x => val(ALIMENTS[x.a], x.g)));
 const enUnite = (a, g) => ENTIER.includes(a.id) ? pl(g / a.u, a.un) : `${nf(g)} g`;
 const permise = r => !r.ing.some(([a]) => P().gouts[a] === -1 || a === 'whey' && !P().whey);
-const signature = () => JSON.stringify([Object.entries(P().gouts).filter(x => x[1]).sort(), P().travail, !!P().whey, P().debut, 'v3']); // les menus se refont quand les goûts changent
+const signature = () => JSON.stringify([Object.entries(P().gouts).filter(x => x[1]).sort(), P().travail, !!P().whey, P().debut, 'v4']); // les menus se refont quand les goûts changent
 function doserRecette(id, cr) { const c = cible() || { k: 2000 }; return Math.min(1.6, Math.max(.6, Math.round(c.k * PARTS[cr] / valPlat(id, 1).k * 10) / 10)); }
 const TRAV = 28; // protéines estimées d'un repas au travail, en g
 const valCase = (x, cr) => x.w ? { k: (cible()?.k || 2000) * PARTS[cr], p: TRAV, gl: 0, l: 0 } : valPlat(x.r, x.f);
@@ -248,7 +248,8 @@ function planifier(debut, n, stock) {
     for (const j of jours) { const P1 = prend(e.p, j), C1 = prend(e.c, j); for (const [cr, x] of [['petit', P1], ['col', C1]]) if (j.crs.includes(cr) && !auTravail(j.d, cr)) { mange(x, j.i); nbP[x.r.id] = (nbP[x.r.id] || 0) + 1; } if (P1.r === C1.r || P1.r.ing[0][0] === C1.r.ing[0][0]) s += .8; if (j.bosse && P1.r.min > 8) s += .5; }
     for (let k = 1; k < e.m.length; k++) if (e.m[k].r === e.m[k - 1].r) s += 3;
     e.m.forEach((x, n) => { if (cuissons[n].length > 1 && SEUL.includes(x.r.id)) s += 20; });
-    s -= Math.min(Object.keys(nbM).filter(k => JAPON.includes(k)).length, Math.round(2.5 * sem)) * 3;
+    s -= Math.min(Object.keys(nbM).filter(k => JAPON.includes(k)).length, Math.round(2 * sem)) * 3;
+    s -= Math.min(Object.keys(nbM).filter(k => RECETTES[k].source).length, Math.round(3 * sem)) * 4 + Math.min(Object.keys(nbP).filter(k => RECETTES[k].source).length, 2) * 2; // ses créateurs préférés d'abord
     if (nbM.bolquinoa) s -= 6;
     for (const k in nbM) { s += Math.max(0, nbM[k] - 2 * Math.ceil(sem)) * 2.5; if (hier.has(k)) s += .6; }
     s += Math.max(0, Math.min(lots, Math.round(4 * sem)) - Object.keys(nbM).length) * 5; // au moins quatre plats différents par semaine
@@ -282,7 +283,7 @@ function planifier(debut, n, stock) {
   });
   return o;
 }
-const simple = (r, cr) => r.min <= (cr === 'petit' ? 8 : 20); // rien de long en semaine
+const simple = (r, cr) => r.min <= (cr === 'petit' ? 10 : 20); // rien de long en semaine
 const reserve = () => Object.fromEntries(Object.entries(panier().stock).map(([a, x]) => [a, x.g]));
 const dureeMenu = () => panier().duree === 14 ? 14 : 7;
 function genererMenus() { if (!pretOuDire()) return; garder('reglages', 'menu', { jours: planifier(depart(), dureeMenu(), reserve()), sig: signature() }); }
@@ -663,7 +664,7 @@ ${change ? `<label class="c"><input type="checkbox" id="f-garde" data-f="garde"$
   recettes() { return ['Toutes les recettes', Object.entries(CRENEAUX).map(([cr, n]) => `<section class="pile" style="gap:4px"><h3>${n}</h3><div>${Object.values(RECETTES).filter(r => r.cr[0] === cr && permise(r)).map(r => `<button class="li" data-a="feuille:recette:${r.id}:${doserRecette(r.id, cr)}:${cr}:${auj()}"><b class="f1">${r.nom}</b><span class="s d">${r.min} min</span></button>`).join('')}</div></section>`).join('')]; },
   recette(id, f, cr, d) {
     const r = RECETTES[id]; f = S.f.f ?? +f; const v = valPlat(id, f), mm = menus().jours[d]?.[cr], deux = mm?.r === id && mm.pour, dejaPret = mm?.r === id && mm.reste;
-    return [r.nom, `<p class="d">${r.min} minutes${r.outil ? ', ' + r.outil.toLowerCase() : ''}. ${nf(v.k, 0)} kcal, <b>${nf(v.p, 0)} g de protéines</b>, ${nf(v.gl, 0)} g de glucides, ${nf(v.l, 0)} g de lipides.</p><div class="row nw sb"><b>Quantité</b><div class="row nw"><button data-a="portion:-0.1:${f}" aria-label="Moins">−</button><span class="n">${nf(f * 100, 0)} %</span><button data-a="portion:0.1:${f}" aria-label="Plus">+</button></div></div>${deux ? `<div class="bloc"><b>Cuisine pour 2 repas.</b> Mange une part, mets l’autre au frigo dès qu’elle est tiède. Tu la manges ${quand(deux[0]).toLowerCase()}, au ${CRENEAUX[deux[1]].toLowerCase()}.</div>` : dejaPret ? '<div class="bloc"><b>Déjà cuisiné.</b> Sors ta part du frigo et réchauffe-la jusqu’à ce qu’elle soit bien chaude.</div>' : ''}<h3>${deux ? 'Il te faut, pour les 2 repas' : 'Il te faut'}</h3><div>${plat(id, f).map(x => deux ? { ...x, g: x.g * 2 } : x).map(x => `<div class="li"><span class="f1">${ALIMENTS[x.a].nom}</span><span class="n">${enUnite(ALIMENTS[x.a], x.g)}</span></div>`).join('')}</div><h3>Comment faire</h3><ol class="pile">${r.etapes.map((e, i) => { const m = e.match(/(\d+)(?: à \d+)? minutes?/); return `<li class="row nw etape"><b class="n">${i + 1}</b><span class="f1">${e}</span>${m && +m[1] > 1 ? `<button data-a="minuteur:${m[1]}" aria-label="Lancer un minuteur de ${m[1]} minutes">${m[1]} min</button>` : ''}</li>`; }).join('')}</ol>${r.note ? `<p class="s d">${r.note}</p>` : ''}${d && d <= auj() ? `<button class="p xl" data-a="mangerrecette:${id}:${f}:${cr}:${d}">J’ai mangé ça</button>` : ''}`];
+    return [r.nom, `<p class="d">${r.min} minutes${r.outil ? ', ' + r.outil.toLowerCase() : ''}. ${nf(v.k, 0)} kcal, <b>${nf(v.p, 0)} g de protéines</b>, ${nf(v.gl, 0)} g de glucides, ${nf(v.l, 0)} g de lipides.</p><div class="row nw sb"><b>Quantité</b><div class="row nw"><button data-a="portion:-0.1:${f}" aria-label="Moins">−</button><span class="n">${nf(f * 100, 0)} %</span><button data-a="portion:0.1:${f}" aria-label="Plus">+</button></div></div>${deux ? `<div class="bloc"><b>Cuisine pour 2 repas.</b> Mange une part, mets l’autre au frigo dès qu’elle est tiède. Tu la manges ${quand(deux[0]).toLowerCase()}, au ${CRENEAUX[deux[1]].toLowerCase()}.</div>` : dejaPret ? '<div class="bloc"><b>Déjà cuisiné.</b> Sors ta part du frigo et réchauffe-la jusqu’à ce qu’elle soit bien chaude.</div>' : ''}<h3>${deux ? 'Il te faut, pour les 2 repas' : 'Il te faut'}</h3><div>${plat(id, f).map(x => deux ? { ...x, g: x.g * 2 } : x).map(x => `<div class="li"><span class="f1">${ALIMENTS[x.a].nom}</span><span class="n">${enUnite(ALIMENTS[x.a], x.g)}</span></div>`).join('')}</div><h3>Comment faire</h3><ol class="pile">${r.etapes.map((e, i) => { const m = e.match(/(\d+)(?: à \d+)? minutes?/); return `<li class="row nw etape"><b class="n">${i + 1}</b><span class="f1">${e}</span>${m && +m[1] > 1 ? `<button data-a="minuteur:${m[1]}" aria-label="Lancer un minuteur de ${m[1]} minutes">${m[1]} min</button>` : ''}</li>`; }).join('')}</ol>${r.note ? `<p class="s d">${r.note}</p>` : ''}${r.source ? `<p class="s d">D’après <a href="https://www.tiktok.com/${r.source.split('|').join('/')}" style="color:inherit">${r.source.split('|')[1] ? 'la vidéo de ' : ''}${r.source.split('|')[0]} sur TikTok</a>, quantités et étapes adaptées pour toi.</p>` : ''}${d && d <= auj() ? `<button class="p xl" data-a="mangerrecette:${id}:${f}:${cr}:${d}">J’ai mangé ça</button>` : ''}`];
   },
   aliment(d, cr) {
     const q = (S.f.q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), n = t => t.toLowerCase().normalize('NFD').replace(/œ/g, 'oe').replace(/[\u0300-\u036f]/g, ''), freq = {};
